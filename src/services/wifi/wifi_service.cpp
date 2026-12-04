@@ -4,6 +4,7 @@
 #include "services/logging/logging.h"
 #include "services/wifi/wifi_activation_policy.h"
 #include "services/wifi/wifi_identity.h"
+#include "services/wifi/portal_server.h"
 
 #if POPUP_CONTROLLER_FEATURE_WIFI
 #include <WiFi.h>
@@ -15,6 +16,7 @@ namespace
 {
     WifiIdentity s_identity;
     WifiActivationPolicy s_policy;
+    PortalServer s_portal;
     volatile bool s_requested_on = false;
     volatile bool s_running = false;
     bool s_initialized = false;
@@ -34,14 +36,22 @@ namespace
             LOG("Wi-Fi SoftAP start failed.");
             return false;
         }
+        if (!s_portal.start(s_identity.hostname()))
+        {
+            WiFi.softAPdisconnect(true);
+            WiFi.mode(WIFI_OFF);
+            LOG("Wi-Fi portal start failed.");
+            return false;
+        }
         s_running = true;
-        LOG("Wi-Fi started: SSID=%s IP=%s", s_identity.ssid(), WiFi.softAPIP().toString().c_str());
+        LOG("Wi-Fi portal started: SSID=%s IP=%s Host=%s.local", s_identity.ssid(), WiFi.softAPIP().toString().c_str(), s_identity.hostname());
         return true;
     }
 
     void stop_radio()
     {
         if (!s_running) return;
+        s_portal.stop();
         WiFi.softAPdisconnect(true);
         WiFi.mode(WIFI_OFF);
         s_running = false;
@@ -54,6 +64,7 @@ namespace
         {
             if (s_requested_on && !s_running) start_radio();
             if (!s_requested_on && s_running) stop_radio();
+            if (s_running) s_portal.process();
             vTaskDelay(pdMS_TO_TICKS(config::wifi::TASK_POLL_MS));
         }
     }

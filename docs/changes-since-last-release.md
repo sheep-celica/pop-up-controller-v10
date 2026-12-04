@@ -6,8 +6,8 @@ Current base release: `v2.2.0` (released 2026-08-18, commit `32be130`)
 
 ## Unreleased
 
-- Added Revision F Wi-Fi infrastructure with a persistent random controller ID, open unique SoftAP identity, bench-mode always-on policy, and HEAD/HOLD-qualified vehicle-mode radio control; portal routes and web assets remain pending.
-- Refactored input processing so bench mode continues sampling inputs without executing movement actions, centralized logical light-switch state, and disabled nonexistent physical debug-button registration on Revision F.
+- Added the Revision F local Wi-Fi service portal with captive DNS, mDNS, compiled-in responsive dark styling, open-network warnings, and live overview, statistics, manufacturing, error, and diagnostic status pages.
+- Refactored input processing so bench mode continues sampling inputs without executing movement actions and centralized logical light-switch state for motion, diagnostics, and Wi-Fi policy.
 - Added structured manufacturing, error-log, diagnostic-state, statistics, and Wi-Fi status APIs for the future web portal.
 
 - Connected the Revision F ESP32-S3 paired EV1527 keyfob buttons to the four configurable remote-input actions, with input detection during pop-up movement and frame-processing timing diagnostics.

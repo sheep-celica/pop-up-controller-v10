@@ -13,7 +13,7 @@ This plan takes architectural and visual inspiration from `C:\Git\celica-display
 - Add a local Wi-Fi configuration and service portal.
 - Keep motor and light-switch behavior independent from network availability.
 - Enable Wi-Fi only on verified board profiles through a compile-time capability.
-- Give Revision F boards a supported diagnostics entry point despite having no user-facing debug button.
+- Add Wi-Fi as an additional diagnostics entry point while preserving Revision F's physical debug-button workflow.
 - Reuse existing product services for configuration, statistics, errors, manufacturing data, and diagnostics.
 - Make the shared firmware easier to extend to later PCB revisions without creating revision-specific forks.
 - Preserve one shared production `setup()` and `loop()` across board targets.
@@ -211,7 +211,7 @@ Every setting must have one typed product API shared by serial and Wi-Fi. HTTP h
 
 ### Diagnostics
 
-Revision F does not have a user-facing debug button, so Wi-Fi becomes its supported diagnostics entry surface.
+Revision F retains its user-facing debug button. Wi-Fi adds a second diagnostics entry surface and should call the same diagnostic service APIs.
 
 - Add an explicit `HAS_DEBUG_BUTTON` board capability.
 - Disable physical debug-button registration on boards without that capability.
@@ -287,8 +287,8 @@ Initial matrix:
 | Revision C | Off | Off | On |
 | Revision E | Off | Off | On |
 | Revision E ESP32-S3 | Off | Off | On |
-| Revision F | On | On | Off |
-| Revision F ESP32-S3 | On | On | Off |
+| Revision F | On | On | On |
+| Revision F ESP32-S3 | On | On | On |
 
 This matrix must be verified against actual assembled hardware before implementation; board profile pin names alone are not sufficient evidence that a physical control exists.
 
@@ -428,7 +428,7 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 ### Phase 0: Confirm Hardware And Product Decisions
 
 - [ ] Confirm Revision F and Revision F ESP32-S3 both have usable 2.4 GHz antennas and RF layouts.
-- [ ] Confirm Revision F has no user-facing physical debug button.
+- [x] Confirm Revision F has a user-facing physical debug button.
 - [ ] Confirm the proposed open SoftAP is acceptable for the initial release.
 - [ ] Confirm the SSID spelling and format `Pop-up Controller <UNIQUE_ID>`.
 - [ ] Confirm whether ordinary factory reset preserves the generated Wi-Fi ID.
@@ -443,7 +443,7 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 - [x] Add required-feature validation to the board-config shim.
 - [x] Add Wi-Fi, web-OTA, and physical-debug-button feature macros.
 - [x] Enable Wi-Fi and web OTA only for Revision F targets.
-- [x] Disable physical debug-button registration for Revision F targets.
+- [x] Keep physical debug-button registration enabled for Revision F targets.
 - [x] Ensure C/E builds omit unnecessary Wi-Fi library dependencies.
 - [x] Build all board environments.
 
@@ -478,7 +478,7 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 - [x] Start an open SoftAP with the generated SSID.
 - [x] Set `WiFi.persistent(false)` before radio setup.
 - [x] Add clean start/stop behavior including `WIFI_OFF`.
-- [ ] Add captive DNS and mDNS hostname.
+- [x] Add captive DNS and mDNS hostname.
 - [x] Run radio lifecycle processing in a low-priority task.
 - [ ] Add bounded inter-task commands and status snapshots.
 - [x] Keep allocation or AP startup failure non-fatal in the implementation.
@@ -487,22 +487,22 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 
 ### Phase 5: Portal Foundation And Styling
 
-- [ ] Reuse and adapt the display module's dark theme.
-- [ ] Remove display-specific CSS and JavaScript.
-- [ ] Add responsive navigation and shared page layout.
-- [ ] Add consistent notices, validation messages, dialogs, and loading states.
+- [x] Reuse and adapt the display module's dark theme.
+- [x] Remove display-specific CSS and JavaScript.
+- [x] Add responsive navigation and shared page layout.
+- [x] Add consistent notices, validation messages, and loading states.
 - [ ] Add a compiled-in recovery/update page if filesystem assets are used.
-- [ ] Add overview/status API and page.
-- [ ] Display the open-network warning.
+- [x] Add overview/status API and page.
+- [x] Display the open-network warning.
 - [ ] Verify phone captive-portal behavior without internet access.
 
 ### Phase 6: Read-Only Service Pages
 
-- [ ] Add structured statistics access and statistics page.
-- [ ] Add structured manufacturing-data access and manufacturing page.
-- [ ] Add structured error-log access and errors page.
-- [ ] Add diagnostics status and stored-result access.
-- [ ] Avoid parsing serial log output in web code.
+- [x] Add structured statistics access and statistics page.
+- [x] Add structured manufacturing-data access and manufacturing page.
+- [x] Add structured error-log access and errors page.
+- [ ] Add diagnostics status and stored-result access. (Live diagnostic status is exposed; stored-result access remains.)
+- [x] Avoid parsing serial log output in web code.
 - [ ] Verify all reads remain responsive during normal firmware activity.
 
 ### Phase 7: Configuration And Mutations
@@ -529,7 +529,7 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 - [ ] Add explicit motion warning and confirmation.
 - [ ] Preserve immediate abort on HEAD/HOLD or fault activity.
 - [ ] Verify losing Wi-Fi cannot leave a diagnostic waiting in an unsafe state.
-- [ ] Verify Revision F no longer depends on a nonexistent physical debug button.
+- [ ] Verify Revision F diagnostics remain accessible through both the physical debug button and Wi-Fi.
 
 ### Phase 9: Firmware Update
 

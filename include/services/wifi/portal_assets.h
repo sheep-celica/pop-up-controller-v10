@@ -1,0 +1,9 @@
+#pragma once
+
+namespace portal_assets
+{
+    extern const char INDEX_HTML[];
+    extern const char PAGE_HTML[];
+    extern const char APP_CSS[];
+    extern const char APP_JS[];
+}
