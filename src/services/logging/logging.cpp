@@ -400,6 +400,21 @@ void print_manufacture_data()
     LOG("--------------------------");
 }
 
+ManufacturingData get_manufacturing_data()
+{
+    if (!g_manufacture_data.loaded) load_manufacture_data_from_nvs();
+    return {
+        g_manufacture_data.loaded,
+        g_manufacture_data.locked,
+        g_manufacture_data.serial_number,
+        g_manufacture_data.board_serial,
+        g_manufacture_data.board_revision,
+        g_manufacture_data.car_model,
+        g_manufacture_data.manufacture_date,
+        g_manufacture_data.initial_fw_version
+    };
+}
+
 bool has_error_reported_since_boot()
 {
     return g_error_reported_since_boot;

@@ -6,6 +6,7 @@
 #include "services/io/leds.h"
 #include "config.h"
 #include "services/diagnostics/diagnostics.h"
+#include "services/inputs/light_switch_service.h"
 
 
 // ---------- Light-switch UP (ESP32 GPIO) ----------
@@ -58,13 +59,5 @@ void light_switch_up_register()
 
 bool is_light_switch_safely_off()
 {
-    if (!light_switch_up.is_low() || light_switch_up.get_stable_state_time() < config::pop_up::DELAY_TO_GO_DOWN_MS)
-    {
-        return false;  // Light switch UP input is active or has been recently active
-    }
-    if (!light_switch_hold.is_low() || light_switch_hold.get_stable_state_time() < config::pop_up::DELAY_TO_GO_DOWN_MS)
-    {
-        return false;  // Light switch HOLD input is active or has been recently active
-    }
-    return true;
+    return is_light_switch_off_for(config::pop_up::DELAY_TO_GO_DOWN_MS, millis());
 }

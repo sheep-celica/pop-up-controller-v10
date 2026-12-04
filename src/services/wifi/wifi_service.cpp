@@ -1,0 +1,104 @@
+#include "services/wifi/wifi_service.h"
+
+#include "config.h"
+#include "services/logging/logging.h"
+#include "services/wifi/wifi_activation_policy.h"
+#include "services/wifi/wifi_identity.h"
+
+#if POPUP_CONTROLLER_FEATURE_WIFI
+#include <WiFi.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#endif
+
+namespace
+{
+    WifiIdentity s_identity;
+    WifiActivationPolicy s_policy;
+    volatile bool s_requested_on = false;
+    volatile bool s_running = false;
+    bool s_initialized = false;
+
+#if POPUP_CONTROLLER_FEATURE_WIFI
+    TaskHandle_t s_task = nullptr;
+
+    bool start_radio()
+    {
+        if (s_running) return true;
+        WiFi.persistent(false);
+        WiFi.mode(WIFI_AP);
+        WiFi.setHostname(s_identity.hostname());
+        if (!WiFi.softAP(s_identity.ssid()))
+        {
+            WiFi.mode(WIFI_OFF);
+            LOG("Wi-Fi SoftAP start failed.");
+            return false;
+        }
+        s_running = true;
+        LOG("Wi-Fi started: SSID=%s IP=%s", s_identity.ssid(), WiFi.softAPIP().toString().c_str());
+        return true;
+    }
+
+    void stop_radio()
+    {
+        if (!s_running) return;
+        WiFi.softAPdisconnect(true);
+        WiFi.mode(WIFI_OFF);
+        s_running = false;
+        LOG("Wi-Fi stopped.");
+    }
+
+    void wifi_task(void*)
+    {
+        for (;;)
+        {
+            if (s_requested_on && !s_running) start_radio();
+            if (!s_requested_on && s_running) stop_radio();
+            vTaskDelay(pdMS_TO_TICKS(config::wifi::TASK_POLL_MS));
+        }
+    }
+#endif
+}
+
+void setup_wifi_service()
+{
+#if POPUP_CONTROLLER_FEATURE_WIFI
+    if (!s_identity.initialize()) return;
+    if (xTaskCreatePinnedToCore(wifi_task, "wifi-service", config::wifi::TASK_STACK_SIZE,
+                                nullptr, 1, &s_task, 0) != pdPASS)
+    {
+        LOG("Wi-Fi service task creation failed.");
+        return;
+    }
+    s_initialized = true;
+    LOG("Wi-Fi service ready: ID=%s SSID=%s", s_identity.unique_id(), s_identity.ssid());
+#endif
+}
+
+void update_wifi_service(bool bench_mode,
+                         bool shipment_finalization,
+                         LightSwitchState light_switch_state,
+                         uint32_t light_switch_state_duration_ms)
+{
+    s_requested_on = s_policy.update(config::features::HAS_WIFI,
+                                     bench_mode,
+                                     shipment_finalization,
+                                     light_switch_state,
+                                     light_switch_state_duration_ms);
+}
+
+WifiServiceStatus get_wifi_service_status()
+{
+    WifiServiceStatus status;
+    status.supported = config::features::HAS_WIFI;
+    status.initialized = s_initialized;
+    status.requested_on = s_requested_on;
+    status.running = s_running;
+    status.unique_id = s_identity.unique_id();
+    status.ssid = s_identity.ssid();
+    status.hostname = s_identity.hostname();
+#if POPUP_CONTROLLER_FEATURE_WIFI
+    status.connected_clients = s_running ? WiFi.softAPgetStationNum() : 0;
+#endif
+    return status;
+}

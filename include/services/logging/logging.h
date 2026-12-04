@@ -7,6 +7,18 @@ enum class PopUpId : uint8_t;
 extern ErrorLogManager error_log_manager;
 extern StatisticsManager statistics_manager;
 
+struct ManufacturingData
+{
+    bool loaded;
+    bool locked;
+    const char* serial_number;
+    const char* board_serial;
+    const char* board_revision;
+    const char* car_model;
+    const char* manufacture_date;
+    const char* initial_fw_version;
+};
+
 // Initialize logging system (must be called from setup())
 void initialize_logging();
 void initialize_logging(const char* build_version, const char* build_timestamp);
@@ -24,6 +36,7 @@ bool save_manufacture_data_once(
     const char* board_revision,
     const char* car_model);
 void print_manufacture_data();
+ManufacturingData get_manufacturing_data();
 bool has_error_reported_since_boot();
 void log_message(const char* fmt, ...);
 

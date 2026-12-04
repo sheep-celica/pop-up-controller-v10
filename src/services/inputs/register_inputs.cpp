@@ -4,6 +4,7 @@
 #include "services/io/io_expanders.h"
 #include "services/io/remote_module.h"
 #include "services/logging/logging.h"
+#include "config.h"
 
 #include "services/inputs/logic/rh_button.h"
 #include "services/inputs/logic/lh_button.h"
@@ -51,7 +52,10 @@ void register_inputs()
     bh_button_register();
     toggle_button_register();
     sleepy_eye_button_register();
-    debug_button_register();
+    if (config::features::HAS_DEBUG_BUTTON)
+    {
+        debug_button_register();
+    }
     light_switch_up_register();
     light_switch_hold_register();
 

@@ -53,13 +53,22 @@ void InputManager::update()
 {
     const uint32_t now = millis();
 
+    sample_inputs(now);
+    run_tasks(now);
+}
+
+void InputManager::sample_inputs(uint32_t now_ms)
+{
     for (auto* in : inputs)
     {
-        in->update(now);
+        in->update(now_ms);
     }
+}
 
+void InputManager::run_tasks(uint32_t now_ms)
+{
     for (auto* task : tasks)
     {
-        task(now);
+        task(now_ms);
     }
 }

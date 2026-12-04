@@ -14,7 +14,6 @@
 #include "services/utilities/controller_status.h"
 
 namespace {
-    enum class Mode : uint8_t { OFF, SELECT, SWITCH, MOTION };
     enum : uint8_t { SNAPSHOT = 1, RAW = 2, DEBOUNCED = 3, COMMAND = 4,
                      POSITION = 5, MOVE_DONE = 6, ABORT = 7 };
     enum : uint8_t { UP_INPUT = 1, HOLD_INPUT = 2, RH = 3, LH = 4, BOTH = 5 };
@@ -34,7 +33,7 @@ namespace {
     constexpr uint32_t diagnostic_record_marker = 0x44494131; // "DIA1"
     Preferences prefs;
     bool prefs_ready = false;
-    Mode mode = Mode::OFF;
+    DiagnosticMode mode = DiagnosticMode::OFF;
     Record record = {};
     uint32_t started_ms = 0;
     uint32_t phase_started_ms = 0;
@@ -69,7 +68,7 @@ namespace {
     {
         add(kind, source, from, to, elapsed());
     }
-    bool active() { return mode != Mode::OFF; }
+    bool active() { return mode != DiagnosticMode::OFF; }
     bool ensure_prefs()
     {
         if (prefs_ready) return true;
@@ -81,13 +80,13 @@ namespace {
         // Selection: two short pulses; switch: slow blink; motion: three pulses.
         const uint32_t cycle = millis() % 2000u;
         bool on = false;
-        if (mode == Mode::SELECT) {
+        if (mode == DiagnosticMode::SELECT) {
             if (static_cast<int32_t>(feedback_until_ms - millis()) > 0)
                 on = feedback_success || cycle < 100 || (cycle >= 200 && cycle < 300) || (cycle >= 400 && cycle < 500) || (cycle >= 600 && cycle < 700);
             else on = cycle < 200 || (cycle >= 400 && cycle < 600);
         }
-        if (mode == Mode::SWITCH) on = cycle < 1000;
-        if (mode == Mode::MOTION) on = cycle < 150 || (cycle >= 300 && cycle < 450) || (cycle >= 600 && cycle < 750);
+        if (mode == DiagnosticMode::SWITCH) on = cycle < 1000;
+        if (mode == DiagnosticMode::MOTION) on = cycle < 150 || (cycle >= 300 && cycle < 450) || (cycle >= 600 && cycle < 750);
         set_diagnostic_illumination_override(active(), on);
     }
     void finish(uint8_t result, uint8_t reason)
@@ -106,7 +105,7 @@ namespace {
             key, result == 1 ? "complete" : "aborted",
             static_cast<unsigned long>(record.id), record.count, record.overflow,
             written == sizeof(record) ? "yes" : "NO");
-        mode = Mode::SELECT;
+        mode = DiagnosticMode::SELECT;
         feedback_success = result == 1 && written == sizeof(record);
         feedback_until_ms = millis() + 3000;
         waiting = false;
@@ -200,7 +199,8 @@ namespace {
 }
 
 bool diagnostics_active() { return active(); }
-bool diagnostics_motion_active() { return mode == Mode::MOTION; }
+bool diagnostics_motion_active() { return mode == DiagnosticMode::MOTION; }
+DiagnosticMode diagnostics_mode() { return mode; }
 bool diagnostics_light_switch_off()
 {
     return !raw_up() && !raw_hold() && is_light_switch_safely_off() &&
@@ -211,32 +211,32 @@ void diagnostics_enter()
 {
     if (active() || !diagnostics_light_switch_off()) return;
     if (!ensure_prefs()) { LOG("Diagnostic mode unavailable: NVS open failed."); return; }
-    mode = Mode::SELECT;
+    mode = DiagnosticMode::SELECT;
     LOG("Diagnostic mode entered. RH=switch test, LH=motion test, BH=exit.");
     set_pattern();
 }
 void diagnostics_exit()
 {
-    if (mode == Mode::SWITCH || mode == Mode::MOTION) return;
-    mode = Mode::OFF;
+    if (mode == DiagnosticMode::SWITCH || mode == DiagnosticMode::MOTION) return;
+    mode = DiagnosticMode::OFF;
     set_diagnostic_illumination_override(false, false);
     LOG("Diagnostic mode exited.");
 }
 void diagnostics_select_rh()
 {
-    if (mode != Mode::SELECT) return;
+    if (mode != DiagnosticMode::SELECT) return;
     begin(1);
     last_raw_up = raw_up(); last_raw_hold = raw_hold();
     last_stable_up = light_switch_up.is_high(); last_stable_hold = light_switch_hold.is_high();
     add_now(SNAPSHOT, UP_INPUT, last_raw_up, last_stable_up);
     add_now(SNAPSHOT, HOLD_INPUT, last_raw_hold, last_stable_hold);
-    mode = Mode::SWITCH;
+    mode = DiagnosticMode::SWITCH;
     LOG("Switch test started: 30 seconds. Move OFF -> HOLD -> UP -> HOLD -> OFF, pausing at each position.");
     set_pattern();
 }
 void diagnostics_select_lh()
 {
-    if (mode != Mode::SELECT) return;
+    if (mode != DiagnosticMode::SELECT) return;
     if (!diagnostics_light_switch_off() || is_controller_bench_mode_enabled() ||
         RH_POP_UP.is_motion_locked_out() || LH_POP_UP.is_motion_locked_out() ||
         RH_POP_UP.get_sleepy_eye_mode() || LH_POP_UP.get_sleepy_eye_mode() ||
@@ -249,7 +249,7 @@ void diagnostics_select_lh()
     last_rh = RH_POP_UP.get_state(); last_lh = LH_POP_UP.get_state();
     add_now(SNAPSHOT, RH, static_cast<uint8_t>(last_rh), static_cast<uint8_t>(last_rh));
     add_now(SNAPSHOT, LH, static_cast<uint8_t>(last_lh), static_cast<uint8_t>(last_lh));
-    mode = Mode::MOTION;
+    mode = DiagnosticMode::MOTION;
     LOG("Motion test started. RH, LH, then both: UP-DOWN-UP.");
     set_pattern();
 }
@@ -259,12 +259,12 @@ void diagnostics_update()
     if (!active()) return;
     reset_idle_time();
     set_pattern();
-    if (mode == Mode::SWITCH) {
+    if (mode == DiagnosticMode::SWITCH) {
         capture_switch();
         if (elapsed() >= config::utilities::diagnostics::SWITCH_TEST_MS) finish(1, 0);
         return;
     }
-    if (mode != Mode::MOTION) return;
+    if (mode != DiagnosticMode::MOTION) return;
     capture_position(RH_POP_UP, RH, last_rh);
     capture_position(LH_POP_UP, LH, last_lh);
     if (raw_up() || raw_hold() || light_switch_up.is_high() || light_switch_hold.is_high()) { abort_motion(1); return; }
@@ -285,7 +285,7 @@ void diagnostics_update()
 }
 void diagnostics_record_switch_command(bool rh, uint8_t from, uint8_t to)
 {
-    if (mode == Mode::SWITCH) add_now(COMMAND, rh ? RH : LH, from, to);
+    if (mode == DiagnosticMode::SWITCH) add_now(COMMAND, rh ? RH : LH, from, to);
 }
 void diagnostics_print()
 {
@@ -294,7 +294,7 @@ void diagnostics_print()
 }
 bool diagnostics_clear()
 {
-    if (mode == Mode::SWITCH || mode == Mode::MOTION) return false;
+    if (mode == DiagnosticMode::SWITCH || mode == DiagnosticMode::MOTION) return false;
     if (!ensure_prefs()) return false;
     const bool sw_ok = !prefs.isKey("switch") || prefs.remove("switch");
     const bool mot_ok = !prefs.isKey("motion") || prefs.remove("motion");

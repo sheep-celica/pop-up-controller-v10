@@ -144,10 +144,10 @@ bool Input::released()
 
 unsigned long Input::get_stable_state_time()
 {
-    if (!initialized)
-    {
-        return 0;
-    }
+    return stable_state_time(millis());
+}
 
-    return millis()-last_change_ms;
+uint32_t Input::stable_state_time(uint32_t now_ms) const
+{
+    return initialized ? now_ms - last_change_ms : 0;
 }

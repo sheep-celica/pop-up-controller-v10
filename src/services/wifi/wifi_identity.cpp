@@ -1,0 +1,76 @@
+#include "services/wifi/wifi_identity.h"
+
+#include <Arduino.h>
+#include <Preferences.h>
+#include <esp_system.h>
+
+#include <cctype>
+#include <cstdio>
+#include <cstring>
+
+#include "config.h"
+#include "services/logging/logging.h"
+
+bool WifiIdentity::initialize()
+{
+    if (initialized_) return true;
+    if (!load_or_create_id()) return false;
+    build_names();
+    initialized_ = true;
+    return true;
+}
+
+bool WifiIdentity::initialized() const { return initialized_; }
+const char* WifiIdentity::unique_id() const { return unique_id_; }
+const char* WifiIdentity::ssid() const { return ssid_; }
+const char* WifiIdentity::hostname() const { return hostname_; }
+
+bool WifiIdentity::load_or_create_id()
+{
+    Preferences preferences;
+    if (!preferences.begin(config::wifi::IDENTITY_NAMESPACE, false))
+    {
+        LOG("Wi-Fi identity unavailable: NVS open failed.");
+        return false;
+    }
+
+    const String stored = preferences.getString(config::wifi::UNIQUE_ID_KEY, "");
+    if (is_valid_id(stored.c_str()))
+    {
+        std::strncpy(unique_id_, stored.c_str(), sizeof(unique_id_) - 1);
+        preferences.end();
+        return true;
+    }
+
+    const uint32_t random_value = esp_random();
+    std::snprintf(unique_id_, sizeof(unique_id_), "%08lX",
+                  static_cast<unsigned long>(random_value));
+    const size_t written = preferences.putString(config::wifi::UNIQUE_ID_KEY, unique_id_);
+    preferences.end();
+    if (written != config::wifi::UNIQUE_ID_HEX_LENGTH)
+    {
+        unique_id_[0] = '\0';
+        LOG("Wi-Fi identity unavailable: NVS write failed.");
+        return false;
+    }
+
+    LOG("Generated Wi-Fi unique ID %s.", unique_id_);
+    return true;
+}
+
+bool WifiIdentity::is_valid_id(const char* value) const
+{
+    if (!value || std::strlen(value) != config::wifi::UNIQUE_ID_HEX_LENGTH) return false;
+    for (size_t i = 0; i < config::wifi::UNIQUE_ID_HEX_LENGTH; ++i)
+    {
+        const char c = value[i];
+        if (!std::isdigit(static_cast<unsigned char>(c)) && (c < 'A' || c > 'F')) return false;
+    }
+    return true;
+}
+
+void WifiIdentity::build_names()
+{
+    std::snprintf(ssid_, sizeof(ssid_), "%s%s", config::wifi::SSID_PREFIX, unique_id_);
+    std::snprintf(hostname_, sizeof(hostname_), "%s%s", config::wifi::HOSTNAME_PREFIX, unique_id_);
+}

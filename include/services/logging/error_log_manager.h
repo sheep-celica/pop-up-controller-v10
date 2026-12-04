@@ -19,6 +19,7 @@ public:
     void print_error_log_entries() const;
     bool clear_error_log_entries();
     uint8_t get_error_count() const;
+    bool get_error_newest_first(uint8_t index, ErrorLog& result) const;
 
 private:
     static constexpr uint8_t MAX_LOGS = 64;

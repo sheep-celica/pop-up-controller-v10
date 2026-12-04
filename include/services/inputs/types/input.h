@@ -23,6 +23,7 @@ public:
     bool pressed();   // HIGH -> LOW (logical press)
     bool released();  // LOW -> HIGH (logical release)
     unsigned long get_stable_state_time();
+    uint32_t stable_state_time(uint32_t now_ms) const;
 
 
 private:

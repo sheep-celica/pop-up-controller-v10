@@ -82,6 +82,19 @@ namespace config
         }
     }
 
+    namespace wifi
+    {
+        constexpr uint32_t NORMAL_MODE_START_DELAY_MS = 5000;
+        constexpr uint32_t NORMAL_MODE_STOP_DELAY_MS = 3000;
+        constexpr const char* IDENTITY_NAMESPACE = "wifi_identity";
+        constexpr const char* UNIQUE_ID_KEY = "unique_id";
+        constexpr size_t UNIQUE_ID_HEX_LENGTH = 8;
+        constexpr const char* SSID_PREFIX = "Pop-up Controller ";
+        constexpr const char* HOSTNAME_PREFIX = "popup-";
+        constexpr uint32_t TASK_STACK_SIZE = 4096;
+        constexpr uint32_t TASK_POLL_MS = 10;
+    }
+
     namespace motors
     {
         namespace drv8243

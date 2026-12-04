@@ -126,3 +126,11 @@ uint8_t ErrorLogManager::get_error_count() const
 {
     return count_;
 }
+
+bool ErrorLogManager::get_error_newest_first(uint8_t index, ErrorLog& result) const
+{
+    if (index >= count_) return false;
+    const uint8_t stored_index = (write_index_ + MAX_LOGS - 1 - index) % MAX_LOGS;
+    result = logs_[stored_index];
+    return true;
+}
