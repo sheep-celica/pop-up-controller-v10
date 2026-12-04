@@ -70,6 +70,12 @@ To export one board target for local work:
 python scripts/export_flash_bundle.py --env pop-up-controller-v10-rev-e-esp32-s3 --build-version dev
 ```
 
+For a Revision F ESP32-S3 web-update bundle:
+
+```bash
+python scripts/export_flash_bundle.py --env pop-up-controller-v10-rev-f-esp32-s3 --build-version dev
+```
+
 The ESP32-S3 target uses `--chip esp32s3` in its generated manual flashing command.
 
 ## Release Bundle Layout
@@ -97,6 +103,12 @@ boards/
     boot_app0.bin
     firmware.bin
     esptool_command.txt
+  pop-up-controller-v10-rev-f-esp32-s3/
+    bootloader.bin
+    partitions.bin
+    boot_app0.bin
+    firmware.bin
+    esptool_command.txt
 ```
 
 Each manifest board entry includes:
@@ -107,9 +119,23 @@ Each manifest board entry includes:
 - esptool chip type, such as `esp32` or `esp32s3`
 - build version
 - build timestamp
+- application firmware path, size, and SHA-256 digest
 - flash files and offsets
 
 The board ID is the app-facing selection key and should match the firmware's compile-time `config::board::ID`.
+
+## Web Firmware Update
+
+Web firmware update is supported only by the production Revision F ESP32-S3 target. The controller must already be running in automatic or forced bench mode; vehicle-mode updates are rejected by both the page and the firmware endpoint.
+
+1. Connect to the controller SoftAP and open `http://controller.local/firmware`.
+2. Select the normal multi-board release ZIP without extracting it.
+3. The browser reads `flash_manifest.json`, selects the entry matching the compiled board ID, and verifies the selected application image.
+4. Confirm installation and keep stable bench power connected until the controller restarts.
+
+The upload is streamed into the inactive OTA application slot. Firmware checks the board ID, declared size, incremental SHA-256 digest, and a flash read-back digest before allowing restart. Abandoned active uploads time out after 30 seconds. Ordinary reboot, shutdown, and sleep paths are rejected while an update session is active.
+
+The currently running application remains intact if an upload is interrupted or rejected. Automatic rollback after a new image starts is not enabled yet. If a fully verified image boots but cannot initialize normally, recover using wired flashing with the matching board folder and `esptool_command.txt` from the release ZIP.
 
 ## Manual Flashing
 

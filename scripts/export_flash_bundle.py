@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import hashlib
 from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,6 +50,12 @@ BOARD_TARGETS = {
         env_name="pop-up-controller-v10-rev-e-esp32-s3",
         board_id="pop-up-controller-v10-rev-e-esp32-s3",
         display_name="Pop-up Controller V10 Revision E ESP32-S3",
+        chip="esp32s3",
+    ),
+    "pop-up-controller-v10-rev-f-esp32-s3": BoardTarget(
+        env_name="pop-up-controller-v10-rev-f-esp32-s3",
+        board_id="pop-up-controller-v10-rev-f-esp32-s3",
+        display_name="Pop-up Controller V10 Revision F ESP32-S3",
         chip="esp32s3",
     ),
 }
@@ -146,6 +153,8 @@ def manifest_entry(
     build_info: dict[str, str],
 ):
     board_path = f"boards/{board_directory_name(target)}"
+    firmware_path = Path(__file__).resolve().parents[1] / ".pio" / "build" / target.env_name / "firmware.bin"
+    firmware_sha256 = hashlib.sha256(firmware_path.read_bytes()).hexdigest()
     return {
         "board_id": target.board_id,
         "display_name": target.display_name,
@@ -154,6 +163,11 @@ def manifest_entry(
         "path": board_path,
         "build_version": build_info["build_version"],
         "build_timestamp": build_info["build_timestamp"],
+        "application": {
+            "path": f"{board_path}/firmware.bin",
+            "size": firmware_path.stat().st_size,
+            "sha256": firmware_sha256,
+        },
         "flash_files": [
             {
                 "offset": offset,

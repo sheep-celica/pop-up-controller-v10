@@ -4,6 +4,7 @@
 #include <sys/time.h>
 
 #include "services/io/power.h"
+#include "services/wifi/firmware_updater.h"
 #include "services/io/leds.h"
 #include "services/io/motors.h"
 #include "services/io/remote_module.h"
@@ -515,6 +516,11 @@ void power_on()
 
 void power_off()
 {
+    if (firmware_update_session_active())
+    {
+        LOG("Power off rejected during firmware update.");
+        return;
+    }
     if (config::features::HAS_DEEP_SLEEP_WAKE && !config::features::HAS_POWER_LATCH)
     {
         enter_deep_sleep();
@@ -544,6 +550,11 @@ bool is_deep_sleep_supported()
 
 bool force_deep_sleep()
 {
+    if (firmware_update_session_active())
+    {
+        LOG("Deep sleep rejected during firmware update.");
+        return false;
+    }
     if (!is_deep_sleep_supported_impl())
     {
         LOG("Deep sleep is not supported on this board.");
@@ -555,6 +566,11 @@ bool force_deep_sleep()
 
 void reboot_controller()
 {
+    if (firmware_update_session_active())
+    {
+        LOG("Reboot rejected during firmware update.");
+        return;
+    }
     if (config::features::HAS_POWER_LATCH) {
         power_off();
         delay(100);
@@ -576,6 +592,11 @@ void reset_idle_time()
 
 void check_idle_time()
 {
+    if (firmware_update_session_active())
+    {
+        reset_idle_time();
+        return;
+    }
     if (!config::features::HAS_POWER_LATCH && !config::features::HAS_DEEP_SLEEP_WAKE) {
         return;
     }

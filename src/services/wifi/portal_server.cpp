@@ -10,6 +10,10 @@
 
 #include "services/diagnostics/diagnostics.h"
 #include "services/inputs/light_switch_service.h"
+#include "services/inputs/remote_input_pins.h"
+#include "services/io/io_expanders.h"
+#include "services/io/motors.h"
+#include "services/io/power.h"
 #include "services/logging/error_code.h"
 #include "services/logging/logging.h"
 #include "services/pop_up_control/pop_up_control.h"
@@ -17,7 +21,11 @@
 #include "services/utilities/temperature.h"
 #include "services/utilities/utilities.h"
 #include "services/wifi/portal_assets.h"
+#include "services/wifi/portal_commands.h"
+#include "services/wifi/firmware_updater.h"
+#include "services/wifi/firmware_update_page.h"
 #include "services/wifi/wifi_service.h"
+#include "services/wifi/wifi_identity.h"
 
 namespace
 {
@@ -27,6 +35,15 @@ namespace
     bool s_routes_registered = false;
     uint32_t s_last_snapshot_ms = 0;
     portMUX_TYPE s_snapshot_lock = portMUX_INITIALIZER_UNLOCKED;
+#if POPUP_CONTROLLER_FEATURE_WEB_OTA
+    FirmwareUpdater s_updater;
+    bool s_upload_succeeded = false;
+    bool s_reboot_pending = false;
+    uint32_t s_update_last_activity_ms = 0;
+    uint32_t s_reboot_requested_ms = 0;
+    char s_upload_error[96] = {};
+    constexpr uint32_t UPDATE_SESSION_TIMEOUT_MS = 30000U;
+#endif
 
     struct PortalSnapshot
     {
@@ -135,6 +152,7 @@ namespace
         body += ",\"hotspot_temperature\":" + json_string(snapshot.hotspot_temperature);
         body += ",\"ambient_temperature\":" + json_string(snapshot.ambient_temperature);
         body += ",\"unique_id\":" + json_string(wifi.unique_id);
+        body += ",\"wifi_enabled\":true";
         body += ",\"ssid\":" + json_string(wifi.ssid);
         body += ",\"hostname\":\"controller\"";
         body += ",\"ip\":\"192.168.4.1\"";
@@ -227,10 +245,212 @@ namespace
         s_http.send(200, "application/json", body);
     }
 
+    void send_configuration()
+    {
+        const WifiServiceStatus wifi = get_wifi_service_status();
+        const RemoteInputPinMapping mapping = get_remote_input_pin_mapping();
+        MotorStallProtectionConfig stall{};
+        const bool stall_supported = get_motor_stall_protection_config(stall);
+        float battery_a = 1.0f;
+        float battery_b = 0.0f;
+        const bool battery_calibrated = get_battery_voltage_calibration(battery_a, battery_b);
+        String body;
+        body.reserve(700);
+        body = "{";
+        body += "\"sleepy_headlights\":" + String(bool_json(is_sleepy_eye_mode_with_headlights_allowed()));
+        body += ",\"sleepy_override_enabled\":" + String(bool_json(is_sleepy_eye_position_override_enabled()));
+        body += ",\"sleepy_override_position\":" + String(get_sleepy_eye_position_override());
+        body += ",\"remote_headlights\":" + String(bool_json(are_remote_inputs_with_headlights_allowed()));
+        body += ",\"remote_mapping\":[" + String(mapping.remote_input_1) + "," + String(mapping.remote_input_2) + "," + String(mapping.remote_input_3) + "," + String(mapping.remote_input_4) + "]";
+        body += ",\"illumination_reporting\":" + String(bool_json(is_illumination_fault_reporting_enabled()));
+        body += ",\"stall_supported\":" + String(bool_json(stall_supported));
+        body += ",\"stall_enabled\":" + String(bool_json(stall.enabled));
+        body += ",\"stall_current_a\":" + String(stall.current_a, 2);
+        body += ",\"stall_duration_ms\":" + String(stall.duration_ms);
+        body += ",\"stall_blanking_ms\":" + String(stall.startup_blanking_ms);
+        body += ",\"idle_supported\":" + String(bool_json(is_idle_power_off_supported()));
+        body += ",\"idle_timeout_s\":" + String(get_idle_time_to_power_off_seconds());
+        body += ",\"forced_bench_configured\":" + String(bool_json(is_forced_bench_mode_configured()));
+        body += ",\"forced_bench_enabled\":" + String(bool_json(is_forced_bench_mode_active()));
+        body += ",\"battery_calibrated\":" + String(bool_json(battery_calibrated));
+        body += ",\"battery_a\":" + String(battery_a, 6);
+        body += ",\"battery_b\":" + String(battery_b, 6);
+        body += ",\"ssid\":" + json_string(wifi.ssid);
+        body += ",\"unique_id\":" + json_string(wifi.unique_id);
+        body += "}";
+        s_http.send(200, "application/json", body);
+    }
+
+    bool arg_bool(const char* name) { return s_http.arg(name) == "true" || s_http.arg(name) == "1" || s_http.arg(name) == "on"; }
+
+    void update_configuration()
+    {
+        const String action = s_http.arg("action");
+        PortalCommand command{};
+        if (action == "sleepy")
+        {
+            command.type = PortalCommandType::SET_SLEEPY_OVERRIDE;
+            command.enabled = arg_bool("override_enabled");
+            command.values8[0] = static_cast<uint8_t>(s_http.arg("position").toInt());
+            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+            command = {};
+            command.type = PortalCommandType::SET_SLEEPY_HEADLIGHTS;
+            command.enabled = arg_bool("headlights");
+        }
+        else if (action == "remote")
+        {
+            command.type = PortalCommandType::SET_REMOTE_MAPPING;
+            for (uint8_t i = 0; i < 4; ++i) command.values8[i] = static_cast<uint8_t>(s_http.arg(String("input") + (i + 1)).toInt());
+            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+            command = {};
+            command.type = PortalCommandType::SET_REMOTE_HEADLIGHTS;
+            command.enabled = arg_bool("headlights");
+        }
+        else if (action == "safety")
+        {
+            command.type = PortalCommandType::SET_STALL_PROTECTION;
+            command.enabled = arg_bool("stall_enabled");
+            command.values_float[0] = s_http.arg("current_a").toFloat();
+            command.values32[0] = static_cast<uint32_t>(s_http.arg("duration_ms").toInt());
+            command.values32[1] = static_cast<uint32_t>(s_http.arg("blanking_ms").toInt());
+            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+            command = {};
+            command.type = PortalCommandType::SET_ILLUMINATION_REPORTING;
+            command.enabled = arg_bool("illumination_reporting");
+        }
+        else if (action == "power")
+        {
+            command.type = PortalCommandType::SET_IDLE_TIMEOUT;
+            command.values32[0] = static_cast<uint32_t>(s_http.arg("idle_timeout_s").toInt());
+            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+            command = {};
+            command.type = PortalCommandType::SET_FORCED_BENCH;
+            command.enabled = arg_bool("forced_bench");
+        }
+        else if (action == "calibration")
+        {
+            command.type = PortalCommandType::SET_BATTERY_CALIBRATION;
+            command.values_float[0] = s_http.arg("battery_a").toFloat();
+            command.values_float[1] = s_http.arg("battery_b").toFloat();
+        }
+        else if (action == "wifi")
+        {
+            command.type = PortalCommandType::SET_WIFI_ENABLED;
+            command.enabled = arg_bool("wifi_enabled");
+        }
+        else { s_http.send(400, "application/json", "{\"error\":\"Unknown action\"}"); return; }
+
+        if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
+    }
+
+#if POPUP_CONTROLLER_FEATURE_WEB_OTA
+    bool parse_size_argument(size_t& result)
+    {
+        const String value = s_http.arg("size");
+        if (value.isEmpty()) return false;
+        char* end = nullptr;
+        const unsigned long parsed = strtoul(value.c_str(), &end, 10);
+        if (!end || *end != '\0' || parsed == 0) return false;
+        result = static_cast<size_t>(parsed);
+        return true;
+    }
+
+    bool update_request_allowed()
+    {
+        if (!is_controller_bench_mode_enabled())
+        {
+            strncpy(s_upload_error, "firmware updates require bench mode", sizeof(s_upload_error) - 1);
+            return false;
+        }
+        if (s_http.arg("board") != config::board::ID)
+        {
+            strncpy(s_upload_error, "bundle board does not match this controller", sizeof(s_upload_error) - 1);
+            return false;
+        }
+        return true;
+    }
+
+    void handle_firmware_upload()
+    {
+        HTTPUpload& upload = s_http.upload();
+        if (upload.status == UPLOAD_FILE_START)
+        {
+            s_upload_succeeded = false;
+            s_upload_error[0] = '\0';
+            if (!update_request_allowed()) return;
+            size_t size = 0;
+            if (!parse_size_argument(size))
+            {
+                strncpy(s_upload_error, "invalid firmware size", sizeof(s_upload_error) - 1);
+                return;
+            }
+            if (!s_updater.begin(size, s_http.arg("sha256").c_str()))
+            {
+                strncpy(s_upload_error, s_updater.error(), sizeof(s_upload_error) - 1);
+                return;
+            }
+            s_update_last_activity_ms = millis();
+            LOG("Web firmware update started: board=%s size=%u.", config::board::ID, static_cast<unsigned>(size));
+        }
+        else if (upload.status == UPLOAD_FILE_WRITE)
+        {
+            if (s_upload_error[0] || !s_updater.active()) return;
+            s_update_last_activity_ms = millis();
+            if (!s_updater.write(upload.buf, upload.currentSize))
+            {
+                strncpy(s_upload_error, s_updater.error(), sizeof(s_upload_error) - 1);
+                s_updater.abort();
+                LOG("Web firmware update write failed: %s", s_upload_error);
+            }
+        }
+        else if (upload.status == UPLOAD_FILE_END)
+        {
+            s_update_last_activity_ms = millis();
+            if (!s_upload_error[0] && s_updater.active())
+            {
+                s_upload_succeeded = s_updater.finish();
+                if (!s_upload_succeeded) strncpy(s_upload_error, s_updater.error(), sizeof(s_upload_error) - 1);
+            }
+            LOG("Web firmware update %s.", s_upload_succeeded ? "verified" : "failed");
+        }
+        else if (upload.status == UPLOAD_FILE_ABORTED)
+        {
+            s_updater.abort();
+            strncpy(s_upload_error, "firmware upload aborted", sizeof(s_upload_error) - 1);
+            LOG("Web firmware update aborted.");
+        }
+    }
+
+    void finish_firmware_upload()
+    {
+        s_http.sendHeader("Cache-Control", "no-store");
+        if (!s_upload_succeeded)
+        {
+            s_http.send(400, "text/plain", s_upload_error[0] ? s_upload_error : "firmware upload failed");
+            return;
+        }
+        s_http.send(200, "application/json", "{\"ok\":true}");
+    }
+
+    void request_update_reboot()
+    {
+        if (!s_upload_succeeded || s_updater.active())
+        {
+            s_http.send(409, "text/plain", "no verified firmware update is ready");
+            return;
+        }
+        s_http.send(200, "application/json", "{\"ok\":true}");
+        s_reboot_requested_ms = millis();
+        s_reboot_pending = true;
+    }
+#endif
+
     void register_routes()
     {
         s_http.on("/", HTTP_GET, send_home);
         s_http.on("/assets/app.css", HTTP_GET, [] { send_asset("text/css; charset=utf-8", portal_assets::APP_CSS); });
+        s_http.on("/assets/config-v1.css", HTTP_GET, [] { send_asset("text/css; charset=utf-8", portal_assets::CONFIG_CSS); });
         s_http.on("/assets/app.js", HTTP_GET, [] {
             s_http.sendHeader("Cache-Control", "no-store");
             s_http.send_P(200, "application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
@@ -239,7 +459,7 @@ namespace
             s_http.sendHeader("Cache-Control", "no-store");
             s_http.send_P(200, "application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
         });
-        const char* pages[] = {"overview", "statistics", "manufacturing", "errors", "configuration", "diagnostics", "firmware"};
+        const char* pages[] = {"overview", "statistics", "manufacturing", "errors", "configuration", "configuration-pop-up", "configuration-inputs", "configuration-safety", "configuration-power", "configuration-calibration", "configuration-wifi", "diagnostics"};
         for (const char* page : pages)
         {
             const String path = String('/') + page;
@@ -250,6 +470,15 @@ namespace
         s_http.on("/api/manufacturing", HTTP_GET, send_manufacturing);
         s_http.on("/api/errors", HTTP_GET, send_errors);
         s_http.on("/api/diagnostics", HTTP_GET, send_diagnostics);
+        s_http.on("/api/configuration", HTTP_GET, send_configuration);
+        s_http.on("/api/configuration", HTTP_POST, update_configuration);
+#if POPUP_CONTROLLER_FEATURE_WEB_OTA
+        s_http.on("/firmware", HTTP_GET, [] { s_http.send_P(200, "text/html; charset=utf-8", firmware_update_page::HTML); });
+        s_http.on("/api/update/application", HTTP_POST, finish_firmware_upload, handle_firmware_upload);
+        s_http.on("/api/update/reboot", HTTP_POST, request_update_reboot);
+#else
+        s_http.on("/firmware", HTTP_GET, [] { s_http.send(404, "text/plain", "Web firmware update is not supported on this board."); });
+#endif
         s_http.on("/generate_204", HTTP_GET, [] { s_http.sendHeader("Location", "/", true); s_http.send(302); });
         s_http.on("/hotspot-detect.html", HTTP_GET, [] { send_asset("text/html; charset=utf-8", portal_assets::INDEX_HTML); });
         s_http.onNotFound([] { s_http.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true); s_http.send(302); });
@@ -287,6 +516,23 @@ void PortalServer::process()
     if (!running_) return;
     s_dns.processNextRequest();
     s_http.handleClient();
+#if POPUP_CONTROLLER_FEATURE_WEB_OTA
+    const uint32_t now_ms = millis();
+    if (firmware_update_session_active() && !s_reboot_pending &&
+        now_ms - s_update_last_activity_ms >= UPDATE_SESSION_TIMEOUT_MS)
+    {
+        s_updater.abort();
+        s_upload_succeeded = false;
+        strncpy(s_upload_error, "firmware update session timed out", sizeof(s_upload_error) - 1);
+        LOG("Web firmware update session timed out.");
+    }
+    if (s_reboot_pending && now_ms - s_reboot_requested_ms >= 500U)
+    {
+        LOG("Restarting into verified web firmware update.");
+        Serial.flush();
+        ESP.restart();
+    }
+#endif
 }
 
 void PortalServer::update_snapshot()

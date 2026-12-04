@@ -6,8 +6,13 @@ Current base release: `v2.2.0` (released 2026-08-18, commit `32be130`)
 
 ## Unreleased
 
+- Added bench-mode-only web firmware updates for Revision F ESP32-S3 using the existing multi-board release ZIP, with automatic target selection, streamed writes, SHA-256 and flash read-back verification, timeout handling, and guarded restart/power paths.
+- Scoped production Wi-Fi and web OTA support to Revision F ESP32-S3; classic Revision F remains a non-production build target with network features compiled out.
+
 - Added the Revision F local Wi-Fi service portal with captive DNS, mDNS, compiled-in responsive dark styling, and live overview, statistics, manufacturing, error, and diagnostic status pages.
 - Fixed portal page loading, moved hardware readings out of the network task, simplified the header, and added `controller.local` access.
+- Added focused portal configuration pages for pop-up behavior, remote inputs, safety, power, bench mode, calibration, and Wi-Fi status, with persisted changes routed through a bounded main-context command queue.
+- Added configuration icons, styled safety confirmations, a segmented sleepy-eye position selector, persisted reboot-delayed Wi-Fi disable control, and enabled Revision F motor stall protection by default.
 - Refactored input processing so bench mode continues sampling inputs without executing movement actions and centralized logical light-switch state for motion, diagnostics, and Wi-Fi policy.
 - Added structured manufacturing, error-log, diagnostic-state, statistics, and Wi-Fi status APIs for the future web portal.
 

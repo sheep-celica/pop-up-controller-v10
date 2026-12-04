@@ -15,6 +15,12 @@ bool WifiIdentity::initialize()
 {
     if (initialized_) return true;
     if (!load_or_create_id()) return false;
+    Preferences preferences;
+    if (preferences.begin(config::wifi::IDENTITY_NAMESPACE, true))
+    {
+        wifi_enabled_ = preferences.getBool(config::wifi::ENABLED_KEY, true);
+        preferences.end();
+    }
     build_names();
     initialized_ = true;
     return true;
@@ -24,6 +30,16 @@ bool WifiIdentity::initialized() const { return initialized_; }
 const char* WifiIdentity::unique_id() const { return unique_id_; }
 const char* WifiIdentity::ssid() const { return ssid_; }
 const char* WifiIdentity::hostname() const { return hostname_; }
+bool WifiIdentity::wifi_enabled() const { return wifi_enabled_; }
+
+bool save_wifi_enabled_configuration(bool enabled)
+{
+    Preferences preferences;
+    if (!preferences.begin(config::wifi::IDENTITY_NAMESPACE, false)) return false;
+    const size_t written = preferences.putBool(config::wifi::ENABLED_KEY, enabled);
+    preferences.end();
+    return written == sizeof(bool);
+}
 
 bool WifiIdentity::load_or_create_id()
 {

@@ -5,6 +5,7 @@
 #include "services/wifi/wifi_activation_policy.h"
 #include "services/wifi/wifi_identity.h"
 #include "services/wifi/portal_server.h"
+#include "services/wifi/portal_commands.h"
 
 #if POPUP_CONTROLLER_FEATURE_WIFI
 #include <WiFi.h>
@@ -75,6 +76,17 @@ void setup_wifi_service()
 {
 #if POPUP_CONTROLLER_FEATURE_WIFI
     if (!s_identity.initialize()) return;
+    if (!s_identity.wifi_enabled())
+    {
+        s_initialized = true;
+        LOG("Wi-Fi portal disabled by stored configuration.");
+        return;
+    }
+    if (!setup_portal_commands())
+    {
+        LOG("Wi-Fi portal command queue creation failed.");
+        return;
+    }
     if (xTaskCreatePinnedToCore(wifi_task, "wifi-service", config::wifi::TASK_STACK_SIZE,
                                 nullptr, 1, &s_task, 0) != pdPASS)
     {
@@ -91,12 +103,13 @@ void update_wifi_service(bool bench_mode,
                          LightSwitchState light_switch_state,
                          uint32_t light_switch_state_duration_ms)
 {
-    s_requested_on = s_policy.update(config::features::HAS_WIFI,
+    s_requested_on = s_policy.update(config::features::HAS_WIFI && s_identity.wifi_enabled(),
                                      bench_mode,
                                      shipment_finalization,
                                      light_switch_state,
                                      light_switch_state_duration_ms);
 #if POPUP_CONTROLLER_FEATURE_WIFI
+    process_portal_commands();
     if (s_requested_on) s_portal.update_snapshot();
 #endif
 }

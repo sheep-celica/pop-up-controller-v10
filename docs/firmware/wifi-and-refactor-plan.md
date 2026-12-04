@@ -4,7 +4,7 @@
 
 This document is the implementation plan for adding Wi-Fi to Pop-up Controller V10 and incrementally improving the firmware structure.
 
-The initial Wi-Fi target is Revision F and newer. Revision C and Revision E builds must keep Wi-Fi compiled out until explicitly enabled and verified on those boards.
+The production Wi-Fi target is Revision F ESP32-S3. Revision C, Revision E, and the non-production classic-ESP32 Revision F build keep Wi-Fi compiled out.
 
 This plan takes architectural and visual inspiration from `C:\Git\celica-display-module`, especially its board profiles, dark web interface, SoftAP lifecycle, background network task, command queue, and firmware-update flow. Display-specific code must not be copied into this firmware.
 
@@ -287,7 +287,7 @@ Initial matrix:
 | Revision C | Off | Off | On |
 | Revision E | Off | Off | On |
 | Revision E ESP32-S3 | Off | Off | On |
-| Revision F | On | On | On |
+| Revision F | Off | Off | On |
 | Revision F ESP32-S3 | On | On | On |
 
 This matrix must be verified against actual assembled hardware before implementation; board profile pin names alone are not sufficient evidence that a physical control exists.
@@ -427,22 +427,22 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 
 ### Phase 0: Confirm Hardware And Product Decisions
 
-- [ ] Confirm Revision F and Revision F ESP32-S3 both have usable 2.4 GHz antennas and RF layouts.
+- [ ] Confirm Revision F ESP32-S3 has a usable 2.4 GHz antenna and RF layout.
 - [x] Confirm Revision F has a user-facing physical debug button.
 - [ ] Confirm the proposed open SoftAP is acceptable for the initial release.
 - [ ] Confirm the SSID spelling and format `Pop-up Controller <UNIQUE_ID>`.
 - [ ] Confirm whether ordinary factory reset preserves the generated Wi-Fi ID.
 - [ ] Inventory every setting that must appear in the first configuration portal release.
 - [ ] Confirm whether manufacturing provisioning should be available over the open SoftAP or remain serial-only initially.
-- [ ] Inspect flash size and OTA partition capacity for both Revision F targets.
-- [ ] Decide whether portal assets use SPIFFS, LittleFS, or compiled-in compressed assets.
+- [x] Inspect flash size and OTA partition capacity for Revision F ESP32-S3. (The existing 8 MB layout provides 3,342,336-byte OTA application slots; the current firmware uses about 1.02 MB.)
+- [x] Decide whether portal assets use SPIFFS, LittleFS, or compiled-in compressed assets. (The portal currently uses compiled-in assets.)
 
 ### Phase 1: Board Profiles And Compile-Time Features
 
 - [x] Change PlatformIO environments to select board headers directly.
 - [x] Add required-feature validation to the board-config shim.
 - [x] Add Wi-Fi, web-OTA, and physical-debug-button feature macros.
-- [x] Enable Wi-Fi and web OTA only for Revision F targets.
+- [x] Enable Wi-Fi and web OTA only for the production Revision F ESP32-S3 target.
 - [x] Keep physical debug-button registration enabled for Revision F targets.
 - [x] Ensure C/E builds omit unnecessary Wi-Fi library dependencies.
 - [x] Build all board environments.
@@ -480,7 +480,7 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 - [x] Add clean start/stop behavior including `WIFI_OFF`.
 - [x] Add captive DNS and mDNS hostname.
 - [x] Run radio lifecycle processing in a low-priority task.
-- [ ] Add bounded inter-task commands and status snapshots.
+- [x] Add bounded inter-task commands and status snapshots.
 - [x] Keep allocation or AP startup failure non-fatal in the implementation.
 - [ ] Confirm repeated start/stop cycles do not write Arduino Wi-Fi state to NVS.
 - [ ] Measure motor-loop timing while the portal is under load.
@@ -508,9 +508,9 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 ### Phase 7: Configuration And Mutations
 
 - [ ] Inventory serial-configurable behavior and map each item to a product API.
-- [ ] Add configuration landing page and subpages.
+- [x] Add configuration landing page and subpages.
 - [ ] Add typed validation shared by serial and web surfaces.
-- [ ] Route mutations through the main firmware context.
+- [x] Route mutations through the main firmware context.
 - [ ] Add confirmation for destructive actions.
 - [ ] Add statistics clear action.
 - [ ] Add error-log clear action.
@@ -533,17 +533,17 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 
 ### Phase 9: Firmware Update
 
-- [ ] Define OTA partitions for both Revision F targets.
-- [ ] Extend release metadata with board identity and artifact type.
-- [ ] Add streaming application-image upload.
-- [ ] Validate size and compiled target identity before activation.
-- [ ] Add incremental and read-back digest verification.
-- [ ] Restrict update initiation to bench mode.
-- [ ] Inhibit sleep/shutdown only during a bounded active update.
-- [ ] Add upload inactivity timeout and clean abort.
-- [ ] Add post-update reboot flow.
+- [x] Verify the existing 8 MB Revision F ESP32-S3 OTA partition layout.
+- [x] Extend release metadata with board identity, application path, size, and SHA-256 digest.
+- [x] Add streaming application-image upload.
+- [x] Validate size and compiled target identity before activation.
+- [x] Add incremental and read-back digest verification.
+- [x] Restrict update initiation to bench mode.
+- [x] Inhibit sleep, shutdown, and ordinary restart paths only during a bounded active update.
+- [x] Add upload inactivity timeout and clean abort.
+- [x] Add post-update reboot flow after sending the HTTP response.
 - [ ] Add rollback acceptance after essential startup checks where supported.
-- [ ] Add filesystem-assets update if required by the chosen asset strategy.
+- [x] Confirm no filesystem-assets update is required because portal assets are compiled in.
 - [ ] Test interrupted uploads and wired recovery.
 - [ ] Test rejection of cross-target Revision F images.
 
@@ -552,12 +552,12 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 - [ ] Update the root README with Wi-Fi availability and portal access.
 - [ ] Update architecture documentation.
 - [ ] Update behavior documentation with bench and vehicle Wi-Fi policy.
-- [ ] Document portal pages and firmware update recovery.
+- [x] Document portal firmware update and wired recovery.
 - [ ] Document the open SoftAP security model.
-- [ ] Update build-and-flash documentation for filesystem and OTA artifacts.
-- [ ] Update release bundle generation and manifest documentation.
-- [ ] Add concise bullets to `docs/changes-since-last-release.md` as work lands.
-- [ ] Build every PlatformIO environment.
+- [x] Update build-and-flash documentation for the compiled-assets and OTA workflow.
+- [x] Update release bundle generation and manifest documentation.
+- [x] Add concise bullets to `docs/changes-since-last-release.md` as work lands.
+- [x] Build every PlatformIO environment.
 - [ ] Perform Revision F classic ESP32 hardware smoke testing.
 - [ ] Perform Revision F ESP32-S3 hardware smoke testing.
 
@@ -604,10 +604,10 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 ## Open Decisions
 
 - [ ] Preserve or regenerate the Wi-Fi ID during the ordinary factory-reset command.
-- [ ] Exact mDNS hostname format, for example `popup-<UNIQUE_ID>.local`.
-- [ ] Whether to offer an optional WPA2 password in the first release or only leave the storage/API seam.
+- [x] Exact mDNS hostname format: `controller.local`.
+- [ ] Whether to offer an optional WPA2 password in the first release or only leave the storage/API seam. The portal can now be disabled persistently, but the SoftAP remains open when enabled.
 - [ ] Whether manufacturing provisioning over an open SoftAP is acceptable.
-- [ ] Whether portal assets use a filesystem or compiled compressed resources.
+- [x] Whether portal assets use a filesystem or compiled compressed resources. (Compiled-in resources are in use.)
 - [ ] Whether a later release should permit OTA outside bench mode with additional safeguards.
 - [ ] Which configuration fields are considered installer-only and need an advanced section or extra confirmation.
 
