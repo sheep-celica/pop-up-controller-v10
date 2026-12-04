@@ -44,7 +44,7 @@ namespace
             return false;
         }
         s_running = true;
-        LOG("Wi-Fi portal started: SSID=%s IP=%s Host=%s.local", s_identity.ssid(), WiFi.softAPIP().toString().c_str(), s_identity.hostname());
+        LOG("Wi-Fi portal started: SSID=%s IP=%s Host=controller.local", s_identity.ssid(), WiFi.softAPIP().toString().c_str());
         return true;
     }
 
@@ -96,6 +96,9 @@ void update_wifi_service(bool bench_mode,
                                      shipment_finalization,
                                      light_switch_state,
                                      light_switch_state_duration_ms);
+#if POPUP_CONTROLLER_FEATURE_WIFI
+    if (s_requested_on) s_portal.update_snapshot();
+#endif
 }
 
 WifiServiceStatus get_wifi_service_status()
@@ -108,8 +111,6 @@ WifiServiceStatus get_wifi_service_status()
     status.unique_id = s_identity.unique_id();
     status.ssid = s_identity.ssid();
     status.hostname = s_identity.hostname();
-#if POPUP_CONTROLLER_FEATURE_WIFI
-    status.connected_clients = s_running ? WiFi.softAPgetStationNum() : 0;
-#endif
+    status.connected_clients = 0;
     return status;
 }

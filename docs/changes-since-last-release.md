@@ -6,7 +6,8 @@ Current base release: `v2.2.0` (released 2026-08-18, commit `32be130`)
 
 ## Unreleased
 
-- Added the Revision F local Wi-Fi service portal with captive DNS, mDNS, compiled-in responsive dark styling, open-network warnings, and live overview, statistics, manufacturing, error, and diagnostic status pages.
+- Added the Revision F local Wi-Fi service portal with captive DNS, mDNS, compiled-in responsive dark styling, and live overview, statistics, manufacturing, error, and diagnostic status pages.
+- Fixed portal page loading, moved hardware readings out of the network task, simplified the header, and added `controller.local` access.
 - Refactored input processing so bench mode continues sampling inputs without executing movement actions and centralized logical light-switch state for motion, diagnostics, and Wi-Fi policy.
 - Added structured manufacturing, error-log, diagnostic-state, statistics, and Wi-Fi status APIs for the future web portal.
 

@@ -25,6 +25,21 @@ namespace
     DNSServer s_dns;
     uint32_t s_started_ms = 0;
     bool s_routes_registered = false;
+    uint32_t s_last_snapshot_ms = 0;
+    portMUX_TYPE s_snapshot_lock = portMUX_INITIALIZER_UNLOCKED;
+
+    struct PortalSnapshot
+    {
+        bool bench_mode = false;
+        LightSwitchState light_switch = LightSwitchState::OFF;
+        PopUpState rh_state = PopUpState::IDLE;
+        PopUpState lh_state = PopUpState::IDLE;
+        float battery_voltage_v = 0.0f;
+        char hotspot_temperature[24] = "Waiting for reading";
+        char ambient_temperature[24] = "Waiting for reading";
+    };
+
+    PortalSnapshot s_snapshot;
 
     String json_string(const char* value)
     {
@@ -87,12 +102,24 @@ namespace
     {
         String html(portal_assets::PAGE_HTML);
         html.replace("__PAGE__", page);
+        html.replace("__FW__", get_current_build_version());
+        s_http.send(200, "text/html; charset=utf-8", html);
+    }
+
+    void send_home()
+    {
+        String html(portal_assets::INDEX_HTML);
+        html.replace("__FW__", get_current_build_version());
         s_http.send(200, "text/html; charset=utf-8", html);
     }
 
     void send_status()
     {
         const WifiServiceStatus wifi = get_wifi_service_status();
+        PortalSnapshot snapshot;
+        portENTER_CRITICAL(&s_snapshot_lock);
+        snapshot = s_snapshot;
+        portEXIT_CRITICAL(&s_snapshot_lock);
         String body;
         body.reserve(700);
         body = "{";
@@ -100,17 +127,17 @@ namespace
         body += ",\"build_timestamp\":" + json_string(get_current_build_timestamp());
         body += ",\"board_name\":" + json_string(config::board::DISPLAY_NAME);
         body += ",\"board_id\":" + json_string(config::board::ID);
-        body += ",\"bench_mode\":" + String(bool_json(is_controller_bench_mode_enabled()));
-        body += ",\"light_switch\":" + json_string(light_switch_name(get_light_switch_state()));
-        body += ",\"rh_state\":" + json_string(pop_up_state_name(RH_POP_UP.get_state()));
-        body += ",\"lh_state\":" + json_string(pop_up_state_name(LH_POP_UP.get_state()));
-        body += ",\"battery_voltage_v\":" + String(read_battery_voltage(), 2);
-        body += ",\"hotspot_temperature\":" + json_string(temperature_text(TemperatureSensorRole::Hotspot).c_str());
-        body += ",\"ambient_temperature\":" + json_string(temperature_text(TemperatureSensorRole::Ambient).c_str());
+        body += ",\"bench_mode\":" + String(bool_json(snapshot.bench_mode));
+        body += ",\"light_switch\":" + json_string(light_switch_name(snapshot.light_switch));
+        body += ",\"rh_state\":" + json_string(pop_up_state_name(snapshot.rh_state));
+        body += ",\"lh_state\":" + json_string(pop_up_state_name(snapshot.lh_state));
+        body += ",\"battery_voltage_v\":" + String(snapshot.battery_voltage_v, 2);
+        body += ",\"hotspot_temperature\":" + json_string(snapshot.hotspot_temperature);
+        body += ",\"ambient_temperature\":" + json_string(snapshot.ambient_temperature);
         body += ",\"unique_id\":" + json_string(wifi.unique_id);
         body += ",\"ssid\":" + json_string(wifi.ssid);
-        body += ",\"hostname\":" + json_string(wifi.hostname);
-        body += ",\"ip\":" + json_string(WiFi.softAPIP().toString().c_str());
+        body += ",\"hostname\":\"controller\"";
+        body += ",\"ip\":\"192.168.4.1\"";
         body += ",\"clients\":" + String(wifi.connected_clients);
         body += ",\"wifi_uptime_s\":" + String((millis() - s_started_ms) / 1000U);
         body += ",\"error_count\":" + String(error_log_manager.get_error_count());
@@ -202,9 +229,16 @@ namespace
 
     void register_routes()
     {
-        s_http.on("/", HTTP_GET, [] { send_asset("text/html; charset=utf-8", portal_assets::INDEX_HTML); });
+        s_http.on("/", HTTP_GET, send_home);
         s_http.on("/assets/app.css", HTTP_GET, [] { send_asset("text/css; charset=utf-8", portal_assets::APP_CSS); });
-        s_http.on("/assets/app.js", HTTP_GET, [] { send_asset("application/javascript; charset=utf-8", portal_assets::APP_JS); });
+        s_http.on("/assets/app.js", HTTP_GET, [] {
+            s_http.sendHeader("Cache-Control", "no-store");
+            s_http.send_P(200, "application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
+        });
+        s_http.on("/assets/app-v2.js", HTTP_GET, [] {
+            s_http.sendHeader("Cache-Control", "no-store");
+            s_http.send_P(200, "application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
+        });
         const char* pages[] = {"overview", "statistics", "manufacturing", "errors", "configuration", "diagnostics", "firmware"};
         for (const char* page : pages)
         {
@@ -231,7 +265,8 @@ bool PortalServer::start(const char* hostname)
         s_routes_registered = true;
     }
     s_dns.start(53, "*", WiFi.softAPIP());
-    if (MDNS.begin(hostname)) MDNS.addService("http", "tcp", 80);
+    (void)hostname;
+    if (MDNS.begin("controller")) MDNS.addService("http", "tcp", 80);
     s_http.begin();
     s_started_ms = millis();
     running_ = true;
@@ -254,11 +289,34 @@ void PortalServer::process()
     s_http.handleClient();
 }
 
+void PortalServer::update_snapshot()
+{
+    const uint32_t now_ms = millis();
+    if (s_last_snapshot_ms != 0 && now_ms - s_last_snapshot_ms < 3000U) return;
+
+    PortalSnapshot next;
+    next.bench_mode = is_controller_bench_mode_enabled();
+    next.light_switch = get_light_switch_state();
+    next.rh_state = RH_POP_UP.get_state();
+    next.lh_state = LH_POP_UP.get_state();
+    next.battery_voltage_v = read_battery_voltage();
+    const String hotspot = temperature_text(TemperatureSensorRole::Hotspot);
+    const String ambient = temperature_text(TemperatureSensorRole::Ambient);
+    hotspot.toCharArray(next.hotspot_temperature, sizeof(next.hotspot_temperature));
+    ambient.toCharArray(next.ambient_temperature, sizeof(next.ambient_temperature));
+
+    portENTER_CRITICAL(&s_snapshot_lock);
+    s_snapshot = next;
+    portEXIT_CRITICAL(&s_snapshot_lock);
+    s_last_snapshot_ms = now_ms;
+}
+
 bool PortalServer::running() const { return running_; }
 
 #else
 bool PortalServer::start(const char*) { return false; }
 void PortalServer::stop() {}
 void PortalServer::process() {}
+void PortalServer::update_snapshot() {}
 bool PortalServer::running() const { return false; }
 #endif
