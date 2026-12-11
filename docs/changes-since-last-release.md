@@ -6,10 +6,31 @@ Current base release: `v2.2.0` (released 2026-08-18, commit `32be130`)
 
 ## Unreleased
 
+- Reworked and restyled the portal Pop-up behavior page with confirmed safety overrides, a fixed-position selector, protected advanced sensing settings, and live RH/LH timing tables with a scatter plot.
+- Added persisted, independently configurable stable-HEAD and stable-OFF light-switch qualification delays, exposed them in the portal, and moved stall-protection controls out of the Pop-up behavior page for later placement on Safety and faults.
+- Restyled the Wi-Fi configuration page with controller identity details, a confirmed disable flow, and an optional persisted network password with reveal and validation controls.
+- Renamed the manufacturing page's board-revision label and added responsive diagnostic cards, improved empty states, current/previous boot-cycle sections, and a confirmed clear-errors action to the portal Errors page.
+- Added a live A/B/C/D remote-control portal page with duplicate-capable action assignments, signal/button feedback, persisted no-action support, and a guided 15-second EV1527 pairing flow.
+- Simplified the portal header, restyled the version badge, and clarified the firmware-update description.
+- Moved the centered portal firmware version to the main page's top-right header, removed the redundant connection strip, and refined the Statistics and Diagnostics cards.
+- Added a zero-prompt Wi-Fi flashing script that builds a fresh release bundle and updates a bench-mode controller through the dedicated `Wi-Fi ESP32` adapter.
+- Extended Wi-Fi upload verification waits and post-reboot build-timestamp checks so slower flash verification does not produce a false timeout or accept an unchanged `dev` build.
+- Accelerated OTA flash read-back verification with larger yielded reads and correctly cleared the active update session after successful verification.
+- Added repeatable Wi-Fi flasher `--env` selection for faster board-specific development bundles.
+- Replaced the portal's static diagnostic-state and controls panels with passive live board-health checks, and removed the ambiguous per-page Live badge.
+- Added an overall Diagnostics health summary and board serial, current/total runtime, and manufacture-date age details; clarified remote, position-sensing, and pop-up lockout labels.
+- Grouped each pop-up's motor-driver, position-sensing, and firmware-state health checks under one RH/LH section.
+- Kept the RH and LH pop-up health groups together by moving illumination and runtime-error checks above them.
+
+- Added native host tests for the Wi-Fi activation policy, covering qualification boundaries, policy priorities, restart behavior, HEAD/HOLD transitions, and `millis()` rollover arithmetic.
 - Added bench-mode-only web firmware updates for Revision F ESP32-S3 using the existing multi-board release ZIP, with automatic target selection, streamed writes, SHA-256 and flash read-back verification, timeout handling, and guarded restart/power paths.
 - Scoped production Wi-Fi and web OTA support to Revision F ESP32-S3; classic Revision F remains a non-production build target with network features compiled out.
 
-- Added the Revision F local Wi-Fi service portal with captive DNS, mDNS, compiled-in responsive dark styling, and live overview, statistics, manufacturing, error, and diagnostic status pages.
+- Added the Revision F local Wi-Fi service portal with captive DNS, mDNS, compiled-in responsive dark styling, and statistics, manufacturing, error, and diagnostic status pages.
+- Added persistent Toggle-button press statistics to the Wi-Fi portal and serial statistics output.
+- Allowed verified web firmware updates at normal vehicle voltage and simplified the firmware update page.
+- Reordered the main portal navigation and renamed Manufacturing to Controller information.
+- Centered the Statistics icon in its main portal navigation card.
 - Fixed portal page loading, moved hardware readings out of the network task, simplified the header, and added `controller.local` access.
 - Added focused portal configuration pages for pop-up behavior, remote inputs, safety, power, bench mode, calibration, and Wi-Fi status, with persisted changes routed through a bounded main-context command queue.
 - Added configuration icons, styled safety confirmations, a segmented sleepy-eye position selector, persisted reboot-delayed Wi-Fi disable control, and enabled Revision F motor stall protection by default.

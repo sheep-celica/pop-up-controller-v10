@@ -41,17 +41,22 @@ namespace
         mbedtls_sha256_context context;
         mbedtls_sha256_init(&context);
         if (mbedtls_sha256_starts_ret(&context, 0) != 0) { mbedtls_sha256_free(&context); return false; }
-        uint8_t buffer[1024];
-        for (size_t offset = 0; offset < size; offset += sizeof(buffer))
+        constexpr size_t READ_BLOCK_SIZE = 16U * 1024U;
+        auto* buffer = new (std::nothrow) uint8_t[READ_BLOCK_SIZE];
+        if (!buffer) { mbedtls_sha256_free(&context); return false; }
+        for (size_t offset = 0; offset < size; offset += READ_BLOCK_SIZE)
         {
-            const size_t amount = min(sizeof(buffer), size - offset);
+            const size_t amount = min(READ_BLOCK_SIZE, size - offset);
             if (esp_partition_read(partition, offset, buffer, amount) != ESP_OK ||
                 mbedtls_sha256_update_ret(&context, buffer, amount) != 0)
             {
+                delete[] buffer;
                 mbedtls_sha256_free(&context);
                 return false;
             }
+            yield();
         }
+        delete[] buffer;
         uint8_t digest[32];
         const bool ok = mbedtls_sha256_finish_ret(&context, digest) == 0;
         mbedtls_sha256_free(&context);
@@ -140,6 +145,7 @@ bool FirmwareUpdater::finish()
         reset(); s_session_active = false; return false;
     }
     reset();
+    s_session_active = false;
     return true;
 }
 

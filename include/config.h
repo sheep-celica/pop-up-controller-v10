@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <Arduino.h>
 #include "board_config.h"
+#include "config/wifi_config.h"
 
 
 namespace config 
@@ -17,6 +18,8 @@ namespace config
         constexpr bool     ACTIVE_LOW_DRIVE                 = false;
         constexpr uint32_t DELAY_TO_GO_DOWN_MS              = 200;
         constexpr uint32_t DELAY_TO_GO_UP_MS                = 100;
+        constexpr uint32_t LIGHT_SWITCH_DELAY_MIN_MS        = 100;
+        constexpr uint32_t LIGHT_SWITCH_DELAY_MAX_MS        = 5000;
         constexpr uint32_t RH_POP_UP_OFFSET_RANGE_MS        = 50;   // Allows for adjustment between -50 to 50 ms using the OFFSET potentiomer
         constexpr uint8_t  SLEEPY_EYE_POSITION_MIN          = 0;
         constexpr uint8_t  SLEEPY_EYE_POSITION_MAX          = 6;
@@ -80,20 +83,6 @@ namespace config
             constexpr const char* BAT_VOLTAGE_CONSTANT_B        = "bat_v_b";
 
         }
-    }
-
-    namespace wifi
-    {
-        constexpr uint32_t NORMAL_MODE_START_DELAY_MS = 5000;
-        constexpr uint32_t NORMAL_MODE_STOP_DELAY_MS = 3000;
-        constexpr const char* IDENTITY_NAMESPACE = "wifi_identity";
-        constexpr const char* UNIQUE_ID_KEY = "unique_id";
-        constexpr const char* ENABLED_KEY = "enabled";
-        constexpr size_t UNIQUE_ID_HEX_LENGTH = 8;
-        constexpr const char* SSID_PREFIX = "Pop-up Controller ";
-        constexpr const char* HOSTNAME_PREFIX = "popup-";
-        constexpr uint32_t TASK_STACK_SIZE = 4096;
-        constexpr uint32_t TASK_POLL_MS = 10;
     }
 
     namespace motors

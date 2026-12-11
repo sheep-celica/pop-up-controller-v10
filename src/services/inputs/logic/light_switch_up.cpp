@@ -34,7 +34,7 @@ static void light_switch_up_tick(uint32_t now_ms)
     {
         LOG("Light switch UP released");
     }
-    if (light_switch_up.is_high() && light_switch_up.get_stable_state_time() > config::pop_up::DELAY_TO_GO_UP_MS)
+    if (light_switch_up.is_high() && light_switch_up.get_stable_state_time() > get_light_switch_head_delay_ms())
     {
         // Move Pop-ups UP if Light-switch has been in the HEAD position or flashed for at least config::pop_up::DELAY_TO_GO_UP_MS ms
         // The delay is to ensure no weird noise causes the Pop-ups to suddenly react without user input
@@ -59,5 +59,5 @@ void light_switch_up_register()
 
 bool is_light_switch_safely_off()
 {
-    return is_light_switch_off_for(config::pop_up::DELAY_TO_GO_DOWN_MS, millis());
+    return is_light_switch_off_for(get_light_switch_off_delay_ms(), millis());
 }

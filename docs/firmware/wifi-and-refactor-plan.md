@@ -470,7 +470,7 @@ Perform cleanup only where it supports the implementation or removes demonstrate
 - [x] Implement shipment-mode forced-off priority.
 - [x] Implement five-second normal-mode start qualification.
 - [x] Implement three-second normal-mode stop qualification.
-- [ ] Add rollover-safe host tests for all timing transitions.
+- [x] Add rollover-safe host tests for all timing transitions.
 
 ### Phase 4: Minimal Wi-Fi Service
 

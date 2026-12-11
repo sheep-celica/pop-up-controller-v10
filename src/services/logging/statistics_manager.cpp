@@ -19,6 +19,7 @@ namespace {
     constexpr const char* KEY_RH_BTN = "rh_btn";
     constexpr const char* KEY_LH_BTN = "lh_btn";
     constexpr const char* KEY_BH_BTN = "bh_btn";
+    constexpr const char* KEY_TG_BTN = "tg_btn";
     constexpr const char* KEY_R1_BTN = "r1_btn";
     constexpr const char* KEY_R2_BTN = "r2_btn";
     constexpr const char* KEY_R3_BTN = "r3_btn";
@@ -117,6 +118,12 @@ void StatisticsManager::record_bh_button_press()
     mark_deferred_dirty();
 }
 
+void StatisticsManager::record_toggle_button_press()
+{
+    ++counters_.toggle_button_presses;
+    mark_deferred_dirty();
+}
+
 void StatisticsManager::record_remote_input_press(uint8_t remote_index_1_to_4)
 {
     switch (remote_index_1_to_4)
@@ -204,10 +211,11 @@ void StatisticsManager::print_statistics() const
         counters_.lh_pop_up_cycles,
         counters_.lh_pop_up_error_count,
         counters_.lh_pop_up_move_time_ms);
-    LOG("Buttons RH/LH/BH: %lu / %lu / %lu",
+    LOG("Buttons RH/LH/BH/Toggle: %lu / %lu / %lu / %lu",
         counters_.rh_button_presses,
         counters_.lh_button_presses,
-        counters_.bh_button_presses);
+        counters_.bh_button_presses,
+        counters_.toggle_button_presses);
     LOG("Remote 1/2/3/4: %lu / %lu / %lu / %lu",
         counters_.remote_input_1_presses,
         counters_.remote_input_2_presses,
@@ -235,6 +243,7 @@ void StatisticsManager::load_counters()
     counters_.rh_button_presses = preferences_.getUInt(KEY_RH_BTN, 0);
     counters_.lh_button_presses = preferences_.getUInt(KEY_LH_BTN, 0);
     counters_.bh_button_presses = preferences_.getUInt(KEY_BH_BTN, 0);
+    counters_.toggle_button_presses = preferences_.getUInt(KEY_TG_BTN, 0);
     counters_.remote_input_1_presses = preferences_.getUInt(KEY_R1_BTN, 0);
     counters_.remote_input_2_presses = preferences_.getUInt(KEY_R2_BTN, 0);
     counters_.remote_input_3_presses = preferences_.getUInt(KEY_R3_BTN, 0);
@@ -288,6 +297,7 @@ void StatisticsManager::save_input_counters()
     preferences_.putUInt(KEY_RH_BTN, counters_.rh_button_presses);
     preferences_.putUInt(KEY_LH_BTN, counters_.lh_button_presses);
     preferences_.putUInt(KEY_BH_BTN, counters_.bh_button_presses);
+    preferences_.putUInt(KEY_TG_BTN, counters_.toggle_button_presses);
     preferences_.putUInt(KEY_R1_BTN, counters_.remote_input_1_presses);
     preferences_.putUInt(KEY_R2_BTN, counters_.remote_input_2_presses);
     preferences_.putUInt(KEY_R3_BTN, counters_.remote_input_3_presses);

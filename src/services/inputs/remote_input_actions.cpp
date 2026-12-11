@@ -1,5 +1,7 @@
 #include "services/inputs/remote_input_actions.h"
 
+#include <Preferences.h>
+
 #include "services/diagnostics/diagnostics.h"
 #include "services/inputs/logic/light_switch_up.h"
 #include "services/inputs/remote_input_pins.h"
@@ -8,57 +10,102 @@
 #include "services/pop_up_control/pop_up_control.h"
 
 namespace {
-    uint8_t logical_input_for_physical_button(uint8_t physical_button)
-    {
-        const RemoteInputPinMapping mapping = get_remote_input_pin_mapping();
-        const uint8_t physical_buttons[] = {
-            mapping.remote_input_1,
-            mapping.remote_input_2,
-            mapping.remote_input_3,
-            mapping.remote_input_4
-        };
+    constexpr char kActionNamespace[] = "remote_action";
+    constexpr char kActionKeys[4][3] = {"a", "b", "c", "d"};
+    Preferences s_preferences;
+    bool s_loaded = false;
+    RemoteInputActionMapping s_mapping {{
+        RemoteInputAction::WINK_RH,
+        RemoteInputAction::WINK_LH,
+        RemoteInputAction::WINK_BOTH,
+        RemoteInputAction::TOGGLE_SLEEPY_EYE
+    }};
 
-        for (uint8_t logical_input = 0; logical_input < 4; ++logical_input) {
-            if (physical_buttons[logical_input] == physical_button) {
-                return static_cast<uint8_t>(logical_input + 1u);
+    void ensure_loaded()
+    {
+        if (s_loaded) return;
+        s_preferences.begin(kActionNamespace, false);
+        for (uint8_t i = 0; i < 4; ++i) {
+            const uint8_t stored = s_preferences.getUChar(
+                kActionKeys[i], static_cast<uint8_t>(s_mapping.actions[i]));
+            if (is_valid_remote_input_action(stored)) {
+                s_mapping.actions[i] = static_cast<RemoteInputAction>(stored);
             }
         }
-        return 0;
+        s_loaded = true;
     }
 }
 
-void trigger_remote_input_action(uint8_t logical_input)
+bool is_valid_remote_input_action(uint8_t action)
+{
+    return action <= static_cast<uint8_t>(RemoteInputAction::TOGGLE_SLEEPY_EYE);
+}
+
+RemoteInputActionMapping get_remote_input_action_mapping()
+{
+    ensure_loaded();
+    return s_mapping;
+}
+
+bool set_remote_input_action_mapping(const RemoteInputActionMapping& mapping)
+{
+    ensure_loaded();
+    for (const RemoteInputAction action : mapping.actions) {
+        if (!is_valid_remote_input_action(static_cast<uint8_t>(action))) return false;
+    }
+    for (uint8_t i = 0; i < 4; ++i) {
+        if (s_preferences.putUChar(kActionKeys[i], static_cast<uint8_t>(mapping.actions[i])) != sizeof(uint8_t)) return false;
+    }
+    s_mapping = mapping;
+    return true;
+}
+
+bool reset_remote_input_action_mapping_to_defaults()
+{
+    const RemoteInputActionMapping defaults {{
+        RemoteInputAction::WINK_RH,
+        RemoteInputAction::WINK_LH,
+        RemoteInputAction::WINK_BOTH,
+        RemoteInputAction::TOGGLE_SLEEPY_EYE
+    }};
+    return set_remote_input_action_mapping(defaults);
+}
+
+void trigger_remote_input_action(uint8_t input)
 {
     if (diagnostics_active()) return;
     if (!is_light_switch_safely_off() && !are_remote_inputs_with_headlights_allowed()) return;
+    if (input < 1 || input > 4) return;
 
-    switch (logical_input) {
-        case 1:
+    switch (get_remote_input_action_mapping().actions[input - 1]) {
+        case RemoteInputAction::NONE:
+            break;
+        case RemoteInputAction::WINK_RH:
             if (RH_POP_UP.get_target() != PopUpState::IDLE) break;
-            statistics_manager.record_remote_input_press(1);
+            statistics_manager.record_remote_input_press(input);
             LOG("Winking RH Pop-up - Remote");
             RH_POP_UP.wink_pop_up();
             break;
-        case 2:
+        case RemoteInputAction::WINK_LH:
             if (LH_POP_UP.get_target() != PopUpState::IDLE) break;
-            statistics_manager.record_remote_input_press(2);
+            statistics_manager.record_remote_input_press(input);
             LOG("Winking LH Pop-up - Remote");
             LH_POP_UP.wink_pop_up();
             break;
-        case 3:
+        case RemoteInputAction::WINK_BOTH:
         {
             const bool wink_rh = RH_POP_UP.get_target() == PopUpState::IDLE;
             const bool wink_lh = LH_POP_UP.get_target() == PopUpState::IDLE;
             if (!wink_rh && !wink_lh) break;
-            statistics_manager.record_remote_input_press(3);
+            statistics_manager.record_remote_input_press(input);
             LOG("Winking Both Pop-ups - Remote");
             if (wink_rh) RH_POP_UP.wink_pop_up();
             if (wink_lh) LH_POP_UP.wink_pop_up();
             break;
         }
-        case 4:
-            LOG("Remote input 4 pressed");
-            if (toggle_sleepy_eye_mode()) statistics_manager.record_remote_input_press(4);
+        case RemoteInputAction::TOGGLE_SLEEPY_EYE:
+            LOG("Remote input %u pressed", static_cast<unsigned>(input));
+            if (toggle_sleepy_eye_mode()) statistics_manager.record_remote_input_press(input);
             break;
         default:
             break;
@@ -69,6 +116,6 @@ void update_remote_module_inputs()
 {
     uint8_t physical_button = 0;
     while (consume_remote_module_button_press(physical_button)) {
-        trigger_remote_input_action(logical_input_for_physical_button(physical_button));
+        trigger_remote_input_action(physical_button);
     }
 }

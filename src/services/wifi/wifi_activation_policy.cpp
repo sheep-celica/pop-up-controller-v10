@@ -1,6 +1,6 @@
 #include "services/wifi/wifi_activation_policy.h"
 
-#include "config.h"
+#include "config/wifi_config.h"
 
 bool WifiActivationPolicy::update(bool feature_available,
                                   bool bench_mode,

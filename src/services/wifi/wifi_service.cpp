@@ -31,7 +31,8 @@ namespace
         WiFi.persistent(false);
         WiFi.mode(WIFI_AP);
         WiFi.setHostname(s_identity.hostname());
-        if (!WiFi.softAP(s_identity.ssid()))
+        const char* password = s_identity.password();
+        if (!(password[0] ? WiFi.softAP(s_identity.ssid(), password) : WiFi.softAP(s_identity.ssid())))
         {
             WiFi.mode(WIFI_OFF);
             LOG("Wi-Fi SoftAP start failed.");

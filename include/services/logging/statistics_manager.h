@@ -21,6 +21,7 @@ struct StatisticsCounters
     uint32_t rh_button_presses = 0;
     uint32_t lh_button_presses = 0;
     uint32_t bh_button_presses = 0;
+    uint32_t toggle_button_presses = 0;
 
     uint32_t remote_input_1_presses = 0;
     uint32_t remote_input_2_presses = 0;
@@ -46,6 +47,7 @@ public:
     void record_rh_button_press();
     void record_lh_button_press();
     void record_bh_button_press();
+    void record_toggle_button_press();
     void record_remote_input_press(uint8_t remote_index_1_to_4);
     void update_runtime();
 

@@ -31,6 +31,12 @@ bool is_remote_module_pairing() { return false; }
 bool has_paired_remote() { return false; }
 uint32_t get_paired_remote_id() { return 0; }
 uint32_t get_paired_remote_frame_count() { return 0; }
+RemotePairingResult get_remote_module_pairing_result() { return RemotePairingResult::Idle; }
+uint32_t get_remote_module_pairing_remaining_ms() { return 0; }
+uint32_t get_remote_module_received_frame_sequence() { return 0; }
+uint32_t get_remote_module_pairing_attempt_sequence() { return 0; }
+uint8_t get_remote_module_last_received_button() { return 0; }
+bool was_remote_module_last_frame_paired() { return false; }
 bool consume_remote_module_button_press(uint8_t&) { return false; }
 uint32_t get_remote_module_last_frame_processing_us() { return 0; }
 uint32_t get_remote_module_max_frame_processing_us() { return 0; }
@@ -102,6 +108,11 @@ namespace {
     bool s_preferences_ready = false;
     uint32_t s_paired_remote_id = 0;
     uint32_t s_paired_remote_frame_count = 0;
+    RemotePairingResult s_pairing_result = RemotePairingResult::Idle;
+    uint32_t s_received_frame_sequence = 0;
+    uint32_t s_pairing_attempt_sequence = 0;
+    uint8_t s_last_received_button = 0;
+    bool s_last_frame_paired = false;
     uint8_t s_pending_physical_button = 0;
     uint32_t s_last_frame_processing_us = 0;
     uint32_t s_max_frame_processing_us = 0;
@@ -398,6 +409,7 @@ namespace {
             static_cast<unsigned>(button_code),
             saved ? "true" : "false");
         s_pair_led_mode = PairLedMode::Success;
+        s_pairing_result = RemotePairingResult::Success;
         s_success_led_transitions_remaining =
             static_cast<uint8_t>(config::pins::remote_module::PAIRED_BLINK_COUNT * 2);
         s_pair_led_changed_ms = millis();
@@ -406,8 +418,9 @@ namespace {
 
     void finish_pairing_failure()
     {
-        LOG("EV1527 remote pairing timed out after 10 seconds.");
+        LOG("EV1527 remote pairing timed out.");
         s_pair_led_mode = PairLedMode::Failure;
+        s_pairing_result = RemotePairingResult::TimedOut;
         s_pair_led_changed_ms = millis();
         set_pair_led_state(true);
     }
@@ -562,10 +575,15 @@ void update_remote_module()
             const uint8_t button_code = static_cast<uint8_t>(value & 0x0F);
             const bool paired = transmitter_id == s_paired_remote_id &&
                 s_paired_remote_id != 0;
+            s_last_received_button = physical_button_for_code(button_code);
+            s_last_frame_paired = paired;
+            if (s_received_frame_sequence < UINT32_MAX) ++s_received_frame_sequence;
             if (paired && s_paired_remote_frame_count < UINT32_MAX) {
                 ++s_paired_remote_frame_count;
             }
-            if (paired) {
+            // A frame used for pairing must never execute its normal action,
+            // including when re-pairing the already stored transmitter.
+            if (paired && s_pair_led_mode != PairLedMode::Pairing) {
                 const uint8_t physical_button = physical_button_for_code(button_code);
                 // Wink buttons may repeat while held. The mode-toggle button is
                 // edge-like so a held key cannot flip the setting every frame.
@@ -640,11 +658,13 @@ bool set_remote_module_debug_led(bool on)
 bool start_remote_module_pairing()
 {
     if (!is_remote_module_connected()) return false;
+    if (s_pairing_attempt_sequence < UINT32_MAX) ++s_pairing_attempt_sequence;
     s_pair_led_mode = PairLedMode::Pairing;
+    s_pairing_result = RemotePairingResult::Waiting;
     s_pairing_deadline_ms = millis() + config::pins::remote_module::PAIRING_TIMEOUT_MS;
     s_pair_led_changed_ms = millis();
     set_pair_led_state(true);
-    LOG("EV1527 pairing started; press and hold any remote button (10 second timeout).");
+    LOG("EV1527 pairing started; press and hold any remote button (15 second timeout).");
     return true;
 }
 
@@ -667,6 +687,20 @@ uint32_t get_paired_remote_frame_count()
 {
     return s_paired_remote_frame_count;
 }
+
+RemotePairingResult get_remote_module_pairing_result() { return s_pairing_result; }
+
+uint32_t get_remote_module_pairing_remaining_ms()
+{
+    if (!is_remote_module_pairing()) return 0;
+    const int32_t remaining = static_cast<int32_t>(s_pairing_deadline_ms - millis());
+    return remaining > 0 ? static_cast<uint32_t>(remaining) : 0;
+}
+
+uint32_t get_remote_module_received_frame_sequence() { return s_received_frame_sequence; }
+uint32_t get_remote_module_pairing_attempt_sequence() { return s_pairing_attempt_sequence; }
+uint8_t get_remote_module_last_received_button() { return s_last_received_button; }
+bool was_remote_module_last_frame_paired() { return s_last_frame_paired; }
 
 bool consume_remote_module_button_press(uint8_t& physical_button)
 {

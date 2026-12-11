@@ -32,7 +32,8 @@ static void light_switch_hold_tick(uint32_t now_ms)
     {
         LOG("Light switch HOLD released");
     }
-    if (light_switch_up.is_low() && light_switch_hold.is_low() && light_switch_hold.get_stable_state_time() > config::pop_up::DELAY_TO_GO_DOWN_MS && light_switch_up.get_stable_state_time() > config::pop_up::DELAY_TO_GO_DOWN_MS)
+    const uint32_t off_delay_ms = get_light_switch_off_delay_ms();
+    if (light_switch_up.is_low() && light_switch_hold.is_low() && light_switch_hold.get_stable_state_time() > off_delay_ms && light_switch_up.get_stable_state_time() > off_delay_ms)
     {
         // Move Pop-ups DOWN if Light-switch is in the OFF position for over config::pop_up::DELAY_TO_GO_DOWN_MS
         // The delay is to ensure no weird noise causes the Pop-ups to suddenly react without user input

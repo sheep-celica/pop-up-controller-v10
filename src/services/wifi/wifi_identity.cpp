@@ -19,6 +19,8 @@ bool WifiIdentity::initialize()
     if (preferences.begin(config::wifi::IDENTITY_NAMESPACE, true))
     {
         wifi_enabled_ = preferences.getBool(config::wifi::ENABLED_KEY, true);
+        const String password = preferences.getString(config::wifi::PASSWORD_KEY, "");
+        std::strncpy(password_, password.c_str(), sizeof(password_) - 1);
         preferences.end();
     }
     build_names();
@@ -31,6 +33,7 @@ const char* WifiIdentity::unique_id() const { return unique_id_; }
 const char* WifiIdentity::ssid() const { return ssid_; }
 const char* WifiIdentity::hostname() const { return hostname_; }
 bool WifiIdentity::wifi_enabled() const { return wifi_enabled_; }
+const char* WifiIdentity::password() const { return password_; }
 
 bool save_wifi_enabled_configuration(bool enabled)
 {
@@ -39,6 +42,22 @@ bool save_wifi_enabled_configuration(bool enabled)
     const size_t written = preferences.putBool(config::wifi::ENABLED_KEY, enabled);
     preferences.end();
     return written == sizeof(bool);
+}
+
+bool save_wifi_password_configuration(const char* password)
+{
+    if (!password) return false;
+    const size_t length = std::strlen(password);
+    if (length < config::wifi::PASSWORD_MIN_LENGTH || length > config::wifi::PASSWORD_MAX_LENGTH) return false;
+    for (size_t i = 0; i < length; ++i) {
+        const unsigned char c = static_cast<unsigned char>(password[i]);
+        if (c < 0x20 || c > 0x7e) return false;
+    }
+    Preferences preferences;
+    if (!preferences.begin(config::wifi::IDENTITY_NAMESPACE, false)) return false;
+    const size_t written = preferences.putString(config::wifi::PASSWORD_KEY, password);
+    preferences.end();
+    return written == length;
 }
 
 bool WifiIdentity::load_or_create_id()

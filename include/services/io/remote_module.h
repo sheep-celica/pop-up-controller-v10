@@ -8,6 +8,8 @@ enum class RemoteSleepProfile : uint8_t {
     LongTerm
 };
 
+enum class RemotePairingResult : uint8_t { Idle, Waiting, Success, TimedOut };
+
 void setup_remote_module();
 void disable_remote_module();
 void update_remote_module();
@@ -27,6 +29,12 @@ bool is_remote_module_pairing();
 bool has_paired_remote();
 uint32_t get_paired_remote_id();
 uint32_t get_paired_remote_frame_count();
+RemotePairingResult get_remote_module_pairing_result();
+uint32_t get_remote_module_pairing_remaining_ms();
+uint32_t get_remote_module_received_frame_sequence();
+uint32_t get_remote_module_pairing_attempt_sequence();
+uint8_t get_remote_module_last_received_button();
+bool was_remote_module_last_frame_paired();
 bool consume_remote_module_button_press(uint8_t& physical_button_1_to_4);
 uint32_t get_remote_module_last_frame_processing_us();
 uint32_t get_remote_module_max_frame_processing_us();

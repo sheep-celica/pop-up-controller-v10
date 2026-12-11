@@ -7,10 +7,13 @@
 #include <ESPmDNS.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <cstring>
 
 #include "services/diagnostics/diagnostics.h"
 #include "services/inputs/light_switch_service.h"
 #include "services/inputs/remote_input_pins.h"
+#include "services/inputs/remote_input_actions.h"
+#include "services/io/remote_module.h"
 #include "services/io/io_expanders.h"
 #include "services/io/motors.h"
 #include "services/io/power.h"
@@ -54,6 +57,23 @@ namespace
         float battery_voltage_v = 0.0f;
         char hotspot_temperature[24] = "Waiting for reading";
         char ambient_temperature[24] = "Waiting for reading";
+        bool hotspot_supported = false;
+        bool hotspot_connected = false;
+        bool hotspot_read_ok = false;
+        bool ambient_supported = false;
+        bool ambient_connected = false;
+        bool ambient_read_ok = false;
+        bool local_expander_connected = false;
+        bool fault_expander_connected = false;
+        bool remote_module_io_connected = false;
+        bool remote_module_radio_connected = false;
+        bool rh_motor_fault = false;
+        bool lh_motor_fault = false;
+        bool rh_sense_fault = false;
+        bool lh_sense_fault = false;
+        bool illumination_fault = false;
+        bool rh_motion_locked_out = false;
+        bool lh_motion_locked_out = false;
     };
 
     PortalSnapshot s_snapshot;
@@ -100,9 +120,8 @@ namespace
         }
     }
 
-    String temperature_text(TemperatureSensorRole role)
+    String temperature_text(const TemperatureReadResult& reading)
     {
-        const TemperatureReadResult reading = read_temperature(role);
         if (!reading.supported) return "Not supported";
         if (!reading.connected) return "Not connected";
         if (!reading.read_ok) return "Read failed";
@@ -138,7 +157,7 @@ namespace
         snapshot = s_snapshot;
         portEXIT_CRITICAL(&s_snapshot_lock);
         String body;
-        body.reserve(700);
+        body.reserve(2400);
         body = "{";
         body += "\"firmware\":" + json_string(get_current_build_version());
         body += ",\"build_timestamp\":" + json_string(get_current_build_timestamp());
@@ -152,6 +171,7 @@ namespace
         body += ",\"hotspot_temperature\":" + json_string(snapshot.hotspot_temperature);
         body += ",\"ambient_temperature\":" + json_string(snapshot.ambient_temperature);
         body += ",\"unique_id\":" + json_string(wifi.unique_id);
+        body += ",\"wifi_enabled\":true";
         body += ",\"wifi_enabled\":true";
         body += ",\"ssid\":" + json_string(wifi.ssid);
         body += ",\"hostname\":\"controller\"";
@@ -180,6 +200,7 @@ namespace
         body += ",\"rh_button_presses\":" + String(c.rh_button_presses);
         body += ",\"lh_button_presses\":" + String(c.lh_button_presses);
         body += ",\"bh_button_presses\":" + String(c.bh_button_presses);
+        body += ",\"toggle_button_presses\":" + String(c.toggle_button_presses);
         body += ",\"remote_1_presses\":" + String(c.remote_input_1_presses);
         body += ",\"remote_2_presses\":" + String(c.remote_input_2_presses);
         body += ",\"remote_3_presses\":" + String(c.remote_input_3_presses);
@@ -215,6 +236,7 @@ namespace
         String body;
         body.reserve(100 + (static_cast<size_t>(count) * 145));
         body = "{\"count\":" + String(count);
+        body += ",\"current_boot_count\":" + String(statistics_manager.get_boot_count());
         body += ",\"new_since_boot\":" + String(bool_json(has_error_reported_since_boot()));
         body += ",\"entries\":[";
         for (uint8_t i = 0; i < count; ++i)
@@ -233,14 +255,63 @@ namespace
         s_http.send(200, "application/json", body);
     }
 
+    void clear_errors()
+    {
+        if (error_log_manager.get_error_count() == 0)
+        {
+            s_http.send(200, "application/json", "{\"cleared\":true}");
+            return;
+        }
+        PortalCommand command{};
+        command.type = PortalCommandType::CLEAR_ERRORS;
+        if (!enqueue_portal_command(command))
+        {
+            s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}");
+            return;
+        }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
+    }
+
     void send_diagnostics()
     {
+        const ManufacturingData manufacturing = get_manufacturing_data();
+        const StatisticsCounters& counters = statistics_manager.counters();
+        PortalSnapshot snapshot;
+        portENTER_CRITICAL(&s_snapshot_lock);
+        snapshot = s_snapshot;
+        portEXIT_CRITICAL(&s_snapshot_lock);
         String body = "{";
-        body += "\"mode\":" + json_string(diagnostic_mode_name(diagnostics_mode()));
-        body += ",\"active\":" + String(bool_json(diagnostics_active()));
-        body += ",\"motion_active\":" + String(bool_json(diagnostics_motion_active()));
-        body += ",\"light_switch_off\":" + String(bool_json(diagnostics_light_switch_off()));
-        body += ",\"bench_mode\":" + String(bool_json(is_controller_bench_mode_enabled()));
+        body += "\"snapshot_age_ms\":" + String(millis() - s_last_snapshot_ms);
+        body += ",\"session_runtime_s\":" + String(millis() / 1000U);
+        body += ",\"total_runtime_s\":" + String(counters.total_run_time_s);
+        body += ",\"board_serial\":" + json_string(manufacturing.board_serial);
+        body += ",\"manufacture_date\":" + json_string(manufacturing.manufacture_date);
+        body += ",\"bench_mode\":" + String(bool_json(snapshot.bench_mode));
+        body += ",\"battery_voltage_v\":" + String(snapshot.battery_voltage_v, 2);
+        body += ",\"hotspot_temperature\":" + json_string(snapshot.hotspot_temperature);
+        body += ",\"hotspot_supported\":" + String(bool_json(snapshot.hotspot_supported));
+        body += ",\"hotspot_connected\":" + String(bool_json(snapshot.hotspot_connected));
+        body += ",\"hotspot_read_ok\":" + String(bool_json(snapshot.hotspot_read_ok));
+        body += ",\"ambient_temperature\":" + json_string(snapshot.ambient_temperature);
+        body += ",\"ambient_supported\":" + String(bool_json(snapshot.ambient_supported));
+        body += ",\"ambient_connected\":" + String(bool_json(snapshot.ambient_connected));
+        body += ",\"ambient_read_ok\":" + String(bool_json(snapshot.ambient_read_ok));
+        body += ",\"local_expander_supported\":" + String(bool_json(config::features::HAS_LOCAL_TCA6408A));
+        body += ",\"local_expander_connected\":" + String(bool_json(snapshot.local_expander_connected));
+        body += ",\"fault_expander_supported\":" + String(bool_json(config::features::HAS_FAULT_EXPANDER));
+        body += ",\"fault_expander_connected\":" + String(bool_json(snapshot.fault_expander_connected));
+        body += ",\"remote_module_supported\":" + String(bool_json(config::features::HAS_EXTERNAL_REMOTE_MODULE));
+        body += ",\"remote_module_io_connected\":" + String(bool_json(snapshot.remote_module_io_connected));
+        body += ",\"remote_module_radio_connected\":" + String(bool_json(snapshot.remote_module_radio_connected));
+        body += ",\"rh_motor_fault\":" + String(bool_json(snapshot.rh_motor_fault));
+        body += ",\"lh_motor_fault\":" + String(bool_json(snapshot.lh_motor_fault));
+        body += ",\"rh_sense_fault\":" + String(bool_json(snapshot.rh_sense_fault));
+        body += ",\"lh_sense_fault\":" + String(bool_json(snapshot.lh_sense_fault));
+        body += ",\"illumination_fault\":" + String(bool_json(snapshot.illumination_fault));
+        body += ",\"rh_motion_locked_out\":" + String(bool_json(snapshot.rh_motion_locked_out));
+        body += ",\"lh_motion_locked_out\":" + String(bool_json(snapshot.lh_motion_locked_out));
+        body += ",\"error_count\":" + String(error_log_manager.get_error_count());
+        body += ",\"new_error_since_boot\":" + String(bool_json(has_error_reported_since_boot()));
         body += "}";
         s_http.send(200, "application/json", body);
     }
@@ -249,6 +320,7 @@ namespace
     {
         const WifiServiceStatus wifi = get_wifi_service_status();
         const RemoteInputPinMapping mapping = get_remote_input_pin_mapping();
+        const RemoteInputActionMapping action_mapping = get_remote_input_action_mapping();
         MotorStallProtectionConfig stall{};
         const bool stall_supported = get_motor_stall_protection_config(stall);
         float battery_a = 1.0f;
@@ -260,8 +332,13 @@ namespace
         body += "\"sleepy_headlights\":" + String(bool_json(is_sleepy_eye_mode_with_headlights_allowed()));
         body += ",\"sleepy_override_enabled\":" + String(bool_json(is_sleepy_eye_position_override_enabled()));
         body += ",\"sleepy_override_position\":" + String(get_sleepy_eye_position_override());
+        body += ",\"sensing_debounce_ms\":" + String(get_pop_up_min_state_persist_ms());
+        body += ",\"sensing_delay_us\":" + String(get_pop_up_sensing_delay_us());
+        body += ",\"light_switch_head_delay_ms\":" + String(get_light_switch_head_delay_ms());
+        body += ",\"light_switch_off_delay_ms\":" + String(get_light_switch_off_delay_ms());
         body += ",\"remote_headlights\":" + String(bool_json(are_remote_inputs_with_headlights_allowed()));
         body += ",\"remote_mapping\":[" + String(mapping.remote_input_1) + "," + String(mapping.remote_input_2) + "," + String(mapping.remote_input_3) + "," + String(mapping.remote_input_4) + "]";
+        body += ",\"remote_actions\":[" + String(static_cast<uint8_t>(action_mapping.actions[0])) + "," + String(static_cast<uint8_t>(action_mapping.actions[1])) + "," + String(static_cast<uint8_t>(action_mapping.actions[2])) + "," + String(static_cast<uint8_t>(action_mapping.actions[3])) + "]";
         body += ",\"illumination_reporting\":" + String(bool_json(is_illumination_fault_reporting_enabled()));
         body += ",\"stall_supported\":" + String(bool_json(stall_supported));
         body += ",\"stall_enabled\":" + String(bool_json(stall.enabled));
@@ -277,6 +354,24 @@ namespace
         body += ",\"battery_b\":" + String(battery_b, 6);
         body += ",\"ssid\":" + json_string(wifi.ssid);
         body += ",\"unique_id\":" + json_string(wifi.unique_id);
+        auto append_timing = [&](const char* name, const PopUpTimingCalibration& timing) {
+            body += ",\"" + String(name) + "\":[";
+            bool first = true;
+            for (uint16_t dv = config::pop_up::timing_calibration::MIN_BATTERY_VOLTAGE_DV;
+                 dv <= config::pop_up::timing_calibration::MAX_BATTERY_VOLTAGE_DV; ++dv) {
+                const float voltage = static_cast<float>(dv) / 10.0f;
+                const uint16_t samples = timing.get_sample_count(voltage);
+                if (samples == 0) continue;
+                if (!first) body += ',';
+                first = false;
+                body += "{\"voltage_v\":" + String(voltage, 1);
+                body += ",\"samples\":" + String(samples);
+                body += ",\"down_time_ms\":" + String(timing.get_exact_down_time(voltage)) + "}";
+            }
+            body += ']';
+        };
+        append_timing("rh_timing", RH_POP_UP.timing_calibration);
+        append_timing("lh_timing", LH_POP_UP.timing_calibration);
         body += "}";
         s_http.send(200, "application/json", body);
     }
@@ -296,11 +391,31 @@ namespace
             command = {};
             command.type = PortalCommandType::SET_SLEEPY_HEADLIGHTS;
             command.enabled = arg_bool("headlights");
+            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+            command = {};
+            command.type = PortalCommandType::SET_POP_UP_RUNTIME;
+            command.values32[0] = static_cast<uint32_t>(s_http.arg("sensing_debounce_ms").toInt());
+            command.values32[1] = static_cast<uint32_t>(s_http.arg("sensing_delay_us").toInt());
+            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+            const uint32_t head_delay_ms = static_cast<uint32_t>(s_http.arg("head_delay_ms").toInt());
+            const uint32_t off_delay_ms = static_cast<uint32_t>(s_http.arg("off_delay_ms").toInt());
+            if (head_delay_ms < config::pop_up::LIGHT_SWITCH_DELAY_MIN_MS || head_delay_ms > config::pop_up::LIGHT_SWITCH_DELAY_MAX_MS ||
+                off_delay_ms < config::pop_up::LIGHT_SWITCH_DELAY_MIN_MS || off_delay_ms > config::pop_up::LIGHT_SWITCH_DELAY_MAX_MS) {
+                s_http.send(400, "application/json", "{\"error\":\"Light-switch delays must be 100-5000 ms\"}"); return;
+            }
+            command = {};
+            command.type = PortalCommandType::SET_LIGHT_SWITCH_DELAYS;
+            command.values32[0] = head_delay_ms;
+            command.values32[1] = off_delay_ms;
         }
         else if (action == "remote")
         {
-            command.type = PortalCommandType::SET_REMOTE_MAPPING;
-            for (uint8_t i = 0; i < 4; ++i) command.values8[i] = static_cast<uint8_t>(s_http.arg(String("input") + (i + 1)).toInt());
+            command.type = PortalCommandType::SET_REMOTE_ACTIONS;
+            for (uint8_t i = 0; i < 4; ++i) {
+                const int value = s_http.arg(String("action") + (i + 1)).toInt();
+                if (!is_valid_remote_input_action(static_cast<uint8_t>(value))) { s_http.send(400, "application/json", "{\"error\":\"Invalid remote action\"}"); return; }
+                command.values8[i] = static_cast<uint8_t>(value);
+            }
             if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
             command = {};
             command.type = PortalCommandType::SET_REMOTE_HEADLIGHTS;
@@ -335,11 +450,62 @@ namespace
         }
         else if (action == "wifi")
         {
+            const String password = s_http.arg("wifi_password");
+            if (password.length() > 0)
+            {
+                if (password.length() < config::wifi::PASSWORD_MIN_LENGTH || password.length() > config::wifi::PASSWORD_MAX_LENGTH) {
+                    s_http.send(400, "application/json", "{\"error\":\"Password must be 8-63 characters\"}"); return;
+                }
+                for (size_t i = 0; i < password.length(); ++i) {
+                    const unsigned char c = static_cast<unsigned char>(password[i]);
+                    if (c < 0x20 || c > 0x7e) { s_http.send(400, "application/json", "{\"error\":\"Password must use printable ASCII characters\"}"); return; }
+                }
+                command.type = PortalCommandType::SET_WIFI_PASSWORD;
+                std::strncpy(command.text, password.c_str(), sizeof(command.text) - 1);
+                if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+                command = {};
+            }
             command.type = PortalCommandType::SET_WIFI_ENABLED;
             command.enabled = arg_bool("wifi_enabled");
         }
         else { s_http.send(400, "application/json", "{\"error\":\"Unknown action\"}"); return; }
 
+        if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
+    }
+
+    const char* pairing_result_name(RemotePairingResult result)
+    {
+        switch (result) {
+            case RemotePairingResult::Waiting: return "waiting";
+            case RemotePairingResult::Success: return "success";
+            case RemotePairingResult::TimedOut: return "timed_out";
+            default: return "idle";
+        }
+    }
+
+    void send_remote_status()
+    {
+        String body = "{";
+        body += "\"supported\":" + String(bool_json(is_remote_module_supported()));
+        body += ",\"connected\":" + String(bool_json(is_remote_module_connected()));
+        body += ",\"paired\":" + String(bool_json(has_paired_remote()));
+        body += ",\"remote_id\":" + String(get_paired_remote_id());
+        body += ",\"pairing_state\":" + json_string(pairing_result_name(get_remote_module_pairing_result()));
+        body += ",\"remaining_ms\":" + String(get_remote_module_pairing_remaining_ms());
+        body += ",\"frame_sequence\":" + String(get_remote_module_received_frame_sequence());
+        body += ",\"pairing_attempt\":" + String(get_remote_module_pairing_attempt_sequence());
+        body += ",\"last_button\":" + String(get_remote_module_last_received_button());
+        body += ",\"last_frame_paired\":" + String(bool_json(was_remote_module_last_frame_paired()));
+        body += "}";
+        s_http.send(200, "application/json", body);
+    }
+
+    void start_remote_pairing()
+    {
+        if (!is_remote_module_connected()) { s_http.send(409, "application/json", "{\"error\":\"Remote receiver unavailable\"}"); return; }
+        PortalCommand command{};
+        command.type = PortalCommandType::START_REMOTE_PAIRING;
         if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
         s_http.send(202, "application/json", "{\"accepted\":true}");
     }
@@ -358,11 +524,6 @@ namespace
 
     bool update_request_allowed()
     {
-        if (!is_controller_bench_mode_enabled())
-        {
-            strncpy(s_upload_error, "firmware updates require bench mode", sizeof(s_upload_error) - 1);
-            return false;
-        }
         if (s_http.arg("board") != config::board::ID)
         {
             strncpy(s_upload_error, "bundle board does not match this controller", sizeof(s_upload_error) - 1);
@@ -450,7 +611,13 @@ namespace
     {
         s_http.on("/", HTTP_GET, send_home);
         s_http.on("/assets/app.css", HTTP_GET, [] { send_asset("text/css; charset=utf-8", portal_assets::APP_CSS); });
-        s_http.on("/assets/config-v1.css", HTTP_GET, [] { send_asset("text/css; charset=utf-8", portal_assets::CONFIG_CSS); });
+        s_http.on("/assets/config-v1.css", HTTP_GET, [] {
+            String css(portal_assets::CONFIG_CSS);
+            css += portal_assets::CONFIG_POPUP_CSS;
+            css += portal_assets::CONFIG_DEMO_CSS;
+            s_http.sendHeader("Cache-Control", "public, max-age=3600");
+            s_http.send(200, "text/css; charset=utf-8", css);
+        });
         s_http.on("/assets/app.js", HTTP_GET, [] {
             s_http.sendHeader("Cache-Control", "no-store");
             s_http.send_P(200, "application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
@@ -459,7 +626,7 @@ namespace
             s_http.sendHeader("Cache-Control", "no-store");
             s_http.send_P(200, "application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
         });
-        const char* pages[] = {"overview", "statistics", "manufacturing", "errors", "configuration", "configuration-pop-up", "configuration-inputs", "configuration-safety", "configuration-power", "configuration-calibration", "configuration-wifi", "diagnostics"};
+        const char* pages[] = {"statistics", "manufacturing", "errors", "configuration", "configuration-pop-up", "configuration-inputs", "configuration-safety", "configuration-power", "configuration-calibration", "configuration-wifi", "diagnostics"};
         for (const char* page : pages)
         {
             const String path = String('/') + page;
@@ -469,9 +636,12 @@ namespace
         s_http.on("/api/statistics", HTTP_GET, send_statistics);
         s_http.on("/api/manufacturing", HTTP_GET, send_manufacturing);
         s_http.on("/api/errors", HTTP_GET, send_errors);
+        s_http.on("/api/errors/clear", HTTP_POST, clear_errors);
         s_http.on("/api/diagnostics", HTTP_GET, send_diagnostics);
         s_http.on("/api/configuration", HTTP_GET, send_configuration);
         s_http.on("/api/configuration", HTTP_POST, update_configuration);
+        s_http.on("/api/remote", HTTP_GET, send_remote_status);
+        s_http.on("/api/remote/pair", HTTP_POST, start_remote_pairing);
 #if POPUP_CONTROLLER_FEATURE_WEB_OTA
         s_http.on("/firmware", HTTP_GET, [] { s_http.send_P(200, "text/html; charset=utf-8", firmware_update_page::HTML); });
         s_http.on("/api/update/application", HTTP_POST, finish_firmware_upload, handle_firmware_upload);
@@ -546,10 +716,32 @@ void PortalServer::update_snapshot()
     next.rh_state = RH_POP_UP.get_state();
     next.lh_state = LH_POP_UP.get_state();
     next.battery_voltage_v = read_battery_voltage();
-    const String hotspot = temperature_text(TemperatureSensorRole::Hotspot);
-    const String ambient = temperature_text(TemperatureSensorRole::Ambient);
+    const TemperatureReadResult hotspot_reading = read_temperature(TemperatureSensorRole::Hotspot);
+    const TemperatureReadResult ambient_reading = read_temperature(TemperatureSensorRole::Ambient);
+    const String hotspot = temperature_text(hotspot_reading);
+    const String ambient = temperature_text(ambient_reading);
     hotspot.toCharArray(next.hotspot_temperature, sizeof(next.hotspot_temperature));
     ambient.toCharArray(next.ambient_temperature, sizeof(next.ambient_temperature));
+    next.hotspot_supported = hotspot_reading.supported;
+    next.hotspot_connected = hotspot_reading.connected;
+    next.hotspot_read_ok = hotspot_reading.read_ok;
+    next.ambient_supported = ambient_reading.supported;
+    next.ambient_connected = ambient_reading.connected;
+    next.ambient_read_ok = ambient_reading.read_ok;
+    next.local_expander_connected = is_local_expander_connected();
+    next.fault_expander_connected = is_fault_expander_connected();
+    next.remote_module_io_connected = is_remote_module_io_connected();
+    next.remote_module_radio_connected = is_remote_module_radio_connected();
+    if (config::features::HAS_FAULT_EXPANDER && next.fault_expander_connected)
+    {
+        next.rh_motor_fault = is_fault_expander_signal_active(FaultExpanderSignal::RH_MOTOR_FAULT);
+        next.lh_motor_fault = is_fault_expander_signal_active(FaultExpanderSignal::LH_MOTOR_FAULT);
+        next.rh_sense_fault = is_fault_expander_signal_active(FaultExpanderSignal::RH_SENSE_FAULT);
+        next.lh_sense_fault = is_fault_expander_signal_active(FaultExpanderSignal::LH_SENSE_FAULT);
+        next.illumination_fault = is_fault_expander_signal_active(FaultExpanderSignal::ILLUMINATION_FAULT);
+    }
+    next.rh_motion_locked_out = RH_POP_UP.is_motion_locked_out();
+    next.lh_motion_locked_out = LH_POP_UP.is_motion_locked_out();
 
     portENTER_CRITICAL(&s_snapshot_lock);
     s_snapshot = next;

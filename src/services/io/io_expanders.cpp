@@ -625,6 +625,11 @@ bool is_fault_expander_connected()
     return s_fault_expander_connected;
 }
 
+bool is_local_expander_connected()
+{
+    return s_local_expander_connected;
+}
+
 bool read_fault_expander_pin(IoExpanderPin pin)
 {
     if (pin == IoExpanderPin::PIN_NC)

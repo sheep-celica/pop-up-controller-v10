@@ -31,6 +31,8 @@ namespace {
   constexpr const char* kPopUpRuntimeConfigNamespace = "popup_cfg";
   constexpr const char* kMinStatePersistMsKey = "min_p_ms";
   constexpr const char* kSensingDelayUsKey = "sns_d_us";
+  constexpr const char* kLightSwitchHeadDelayMsKey = "head_d_ms";
+  constexpr const char* kLightSwitchOffDelayMsKey = "off_d_ms";
 
   Preferences s_sleepy_eye_config_preferences;
   bool s_sleepy_eye_config_initialized = false;
@@ -45,6 +47,8 @@ namespace {
   bool s_pop_up_runtime_config_loaded = false;
   uint32_t s_pop_up_min_state_persist_ms = config::pop_up::MIN_STATE_PERSIST_MS;
   uint32_t s_pop_up_sensing_delay_us = config::pop_up::SENSING_DELAY_US;
+  uint32_t s_light_switch_head_delay_ms = config::pop_up::DELAY_TO_GO_UP_MS;
+  uint32_t s_light_switch_off_delay_ms = config::pop_up::DELAY_TO_GO_DOWN_MS;
 
   void apply_pop_up_runtime_config()
   {
@@ -130,10 +134,20 @@ namespace {
           kSensingDelayUsKey,
           config::pop_up::SENSING_DELAY_US);
       }
+
       else
       {
         s_pop_up_sensing_delay_us = config::pop_up::SENSING_DELAY_US;
       }
+
+      s_light_switch_head_delay_ms = s_pop_up_runtime_config_preferences.getUInt(
+        kLightSwitchHeadDelayMsKey, config::pop_up::DELAY_TO_GO_UP_MS);
+      s_light_switch_off_delay_ms = s_pop_up_runtime_config_preferences.getUInt(
+        kLightSwitchOffDelayMsKey, config::pop_up::DELAY_TO_GO_DOWN_MS);
+      if (s_light_switch_head_delay_ms < config::pop_up::LIGHT_SWITCH_DELAY_MIN_MS || s_light_switch_head_delay_ms > config::pop_up::LIGHT_SWITCH_DELAY_MAX_MS)
+        s_light_switch_head_delay_ms = config::pop_up::DELAY_TO_GO_UP_MS;
+      if (s_light_switch_off_delay_ms < config::pop_up::LIGHT_SWITCH_DELAY_MIN_MS || s_light_switch_off_delay_ms > config::pop_up::LIGHT_SWITCH_DELAY_MAX_MS)
+        s_light_switch_off_delay_ms = config::pop_up::DELAY_TO_GO_DOWN_MS;
 
       apply_pop_up_runtime_config();
       s_pop_up_runtime_config_loaded = true;
@@ -387,6 +401,8 @@ bool reset_pop_up_configuration_to_defaults()
   restore_sleepy_eye_mode_indicator();
   s_pop_up_min_state_persist_ms = config::pop_up::MIN_STATE_PERSIST_MS;
   s_pop_up_sensing_delay_us = config::pop_up::SENSING_DELAY_US;
+  s_light_switch_head_delay_ms = config::pop_up::DELAY_TO_GO_UP_MS;
+  s_light_switch_off_delay_ms = config::pop_up::DELAY_TO_GO_DOWN_MS;
   s_pop_up_runtime_config_loaded = true;
   apply_pop_up_runtime_config();
   return true;
@@ -437,5 +453,35 @@ bool set_pop_up_sensing_delay_us(uint32_t sensing_delay_us)
   s_pop_up_sensing_delay_us = sensing_delay_us;
   s_pop_up_runtime_config_loaded = true;
   apply_pop_up_runtime_config();
+  return true;
+}
+
+uint32_t get_light_switch_head_delay_ms()
+{
+  ensure_pop_up_runtime_config_loaded();
+  return s_light_switch_head_delay_ms;
+}
+
+uint32_t get_light_switch_off_delay_ms()
+{
+  ensure_pop_up_runtime_config_loaded();
+  return s_light_switch_off_delay_ms;
+}
+
+bool set_light_switch_head_delay_ms(uint32_t delay_ms)
+{
+  if (delay_ms < config::pop_up::LIGHT_SWITCH_DELAY_MIN_MS || delay_ms > config::pop_up::LIGHT_SWITCH_DELAY_MAX_MS) return false;
+  ensure_pop_up_runtime_config_loaded();
+  if (s_pop_up_runtime_config_preferences.putUInt(kLightSwitchHeadDelayMsKey, delay_ms) != sizeof(uint32_t)) return false;
+  s_light_switch_head_delay_ms = delay_ms;
+  return true;
+}
+
+bool set_light_switch_off_delay_ms(uint32_t delay_ms)
+{
+  if (delay_ms < config::pop_up::LIGHT_SWITCH_DELAY_MIN_MS || delay_ms > config::pop_up::LIGHT_SWITCH_DELAY_MAX_MS) return false;
+  ensure_pop_up_runtime_config_loaded();
+  if (s_pop_up_runtime_config_preferences.putUInt(kLightSwitchOffDelayMsKey, delay_ms) != sizeof(uint32_t)) return false;
+  s_light_switch_off_delay_ms = delay_ms;
   return true;
 }

@@ -11,6 +11,7 @@ public:
     const char* ssid() const;
     const char* hostname() const;
     bool wifi_enabled() const;
+    const char* password() const;
 
 private:
     bool initialized_ = false;
@@ -18,6 +19,7 @@ private:
     char ssid_[33] = {};
     char hostname_[32] = {};
     bool wifi_enabled_ = true;
+    char password_[64] = {};
 
     bool load_or_create_id();
     bool is_valid_id(const char* value) const;
@@ -25,3 +27,4 @@ private:
 };
 
 bool save_wifi_enabled_configuration(bool enabled);
+bool save_wifi_password_configuration(const char* password);

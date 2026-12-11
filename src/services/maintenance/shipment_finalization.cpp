@@ -4,6 +4,7 @@
 #include "services/io/leds.h"
 #include "services/io/motors.h"
 #include "services/inputs/remote_input_pins.h"
+#include "services/inputs/remote_input_actions.h"
 #include "services/logging/logging.h"
 #include "services/pop_up_control/pop_up_control.h"
 #include "services/io/power.h"
@@ -44,7 +45,8 @@ bool finalize_for_shipment()
         return false;
     }
 
-    if (!reset_remote_input_configuration_to_defaults())
+    if (!reset_remote_input_configuration_to_defaults() ||
+        !reset_remote_input_action_mapping_to_defaults())
     {
         LOG("Shipment finalization failed: could not reset remote-input configuration.");
         return false;
