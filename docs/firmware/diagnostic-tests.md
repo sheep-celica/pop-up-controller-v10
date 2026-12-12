@@ -2,7 +2,7 @@
 
 Run these tests only while the car is parked. The light-switch test retains normal pop-up control, so the lights may move as you operate the switch. The motor test moves the pop-ups automatically.
 
-With the light switch fully **OFF**, press the internal debug button five times within 1.5 seconds. Both the raw UP and HOLD inputs must be inactive, and both debounced inputs must have been OFF for at least 200 ms. Presses while either input is active are ignored. The previous three-press setting toggle has been removed. A five-second debug-button hold while OFF still reboots the controller.
+The debug button no longer enters diagnostic mode. Its only function is factory reset: with the light switch fully **OFF**, hold the button continuously for at least 10 seconds. Releasing it earlier does nothing. Factory reset clears calibration, configuration, statistics, errors, diagnostic records, pairing, and the Wi-Fi password, while preserving manufacturing data and the Wi-Fi unique ID.
 
 Illumination indicates diagnostic state at full PWM brightness, overriding the normal light-switch and potentiometer behavior:
 

@@ -6,6 +6,8 @@ Current base release: `v2.2.0` (released 2026-08-18, commit `32be130`)
 
 ## Unreleased
 
+- Added identity-preserving factory reset from the Configuration danger zone and a 10-second light-switch-OFF debug-button hold; reset clears calibration, configuration, runtime history, errors, pairing, and Wi-Fi password while retaining manufacturing data and Wi-Fi ID.
+- Added build-specific ETag revalidation for the portal JavaScript so navigation no longer retransmits the full application script while still refreshing it after firmware updates.
 - Added a manufacturing-only guided motor-current calibration page with independent RH/LH tests, configurable resistance and duration, DMM-based scale calculation, and persisted two-channel saving.
 - Added the manufacturing-only guided battery-voltage calibration page with live readings, removable DMM/controller samples, least-squares A/B calculation, manual adjustment, and persisted saving.
 - Reworked the Calibration page with live voltage and read-only electrical calibration values; manufacturing procedure links now require a shared, persistent browser-access cookie and calibration writes enforce the same access check.

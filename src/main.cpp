@@ -6,6 +6,7 @@
 #include "services/inputs/inputs_manager.h"
 #include "services/inputs/light_switch_service.h"
 #include "services/inputs/register_inputs.h"
+#include "services/inputs/logic/debug_button.h"
 #include "services/inputs/remote_input_actions.h"
 #include "services/io/i2c_bus.h"
 #include "services/io/io_expanders.h"
@@ -84,6 +85,14 @@ void loop()
 {
     const uint32_t now_ms = millis();
 
+    update_external_expander_runtime_state();
+    update_fault_expander_runtime_state();
+    inputs_manager.sample_inputs(now_ms);
+    if (config::features::HAS_DEBUG_BUTTON)
+    {
+        debug_button_update(now_ms);
+    }
+
     if (is_shipment_finalization_mode())
     {
         update_wifi_service(false, true, LightSwitchState::OFF, 0);
@@ -91,10 +100,7 @@ void loop()
         return;
     }
 
-    update_external_expander_runtime_state();
-    update_fault_expander_runtime_state();
     update_remote_module();
-    inputs_manager.sample_inputs(now_ms);
     update_wifi_service(
         is_controller_bench_mode_enabled(),
         false,

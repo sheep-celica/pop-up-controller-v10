@@ -145,6 +145,21 @@ namespace
         s_http.send_P(200, content_type, content);
     }
 
+    void send_revalidated_asset(const char* content_type, const char* content)
+    {
+        const String etag = String('"') + get_current_build_timestamp() + '"';
+        if (s_http.hasHeader("If-None-Match") && s_http.header("If-None-Match") == etag)
+        {
+            s_http.sendHeader("Cache-Control", "no-cache");
+            s_http.sendHeader("ETag", etag);
+            s_http.send(304, content_type, "");
+            return;
+        }
+        s_http.sendHeader("Cache-Control", "no-cache");
+        s_http.sendHeader("ETag", etag);
+        s_http.send_P(200, content_type, content);
+    }
+
     void send_page(const char* page)
     {
         String html(portal_assets::PAGE_HTML);
@@ -483,6 +498,23 @@ namespace
         }
         PortalCommand command{};
         command.type = PortalCommandType::CLEAR_ERRORS;
+        if (!enqueue_portal_command(command))
+        {
+            s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}");
+            return;
+        }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
+    }
+
+    void request_factory_reset()
+    {
+        if (s_http.arg("confirmation") != "RESET")
+        {
+            s_http.send(400, "application/json", "{\"error\":\"Type RESET to confirm\"}");
+            return;
+        }
+        PortalCommand command{};
+        command.type = PortalCommandType::FACTORY_RESET;
         if (!enqueue_portal_command(command))
         {
             s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}");
@@ -905,12 +937,10 @@ namespace
             s_http.send(200, "text/css; charset=utf-8", css);
         });
         s_http.on("/assets/app.js", HTTP_GET, [] {
-            s_http.sendHeader("Cache-Control", "no-store");
-            s_http.send_P(200, "application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
+            send_revalidated_asset("application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
         });
         s_http.on("/assets/app-v2.js", HTTP_GET, [] {
-            s_http.sendHeader("Cache-Control", "no-store");
-            s_http.send_P(200, "application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
+            send_revalidated_asset("application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
         });
         const char* pages[] = {"statistics", "manufacturing", "errors", "configuration", "configuration-pop-up", "configuration-inputs", "configuration-safety", "configuration-power", "configuration-calibration", "configuration-wifi", "diagnostics"};
         for (const char* page : pages)
@@ -923,6 +953,7 @@ namespace
         s_http.on("/api/manufacturing", HTTP_GET, send_manufacturing);
         s_http.on("/api/errors", HTTP_GET, send_errors);
         s_http.on("/api/errors/clear", HTTP_POST, clear_errors);
+        s_http.on("/api/factory-reset", HTTP_POST, request_factory_reset);
         s_http.on("/api/diagnostics", HTTP_GET, send_diagnostics);
         s_http.on("/api/diagnostics/remote-module-installed", HTTP_POST, update_remote_module_installed);
         s_http.on("/api/configuration", HTTP_GET, send_configuration);
@@ -955,8 +986,8 @@ bool PortalServer::start(const char* hostname)
     if (running_) return true;
     if (!s_routes_registered)
     {
-        const char* header_keys[] = {"Cookie"};
-        s_http.collectHeaders(header_keys, 1);
+        const char* header_keys[] = {"Cookie", "If-None-Match"};
+        s_http.collectHeaders(header_keys, 2);
         register_routes();
         s_routes_registered = true;
     }

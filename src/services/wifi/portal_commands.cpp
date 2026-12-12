@@ -14,6 +14,7 @@
 #include "services/io/motors.h"
 #include "services/io/power.h"
 #include "services/logging/logging.h"
+#include "services/maintenance/factory_reset.h"
 #include "services/pop_up_control/pop_up_control.h"
 #include "services/utilities/controller_status.h"
 #include "services/utilities/utilities.h"
@@ -173,6 +174,9 @@ void process_portal_commands()
                     clear_motor_stall_faults();
                     set_led_state(LedId::ERROR_LED, false);
                 }
+                break;
+            case PortalCommandType::FACTORY_RESET:
+                saved = factory_reset_controller();
                 break;
         }
         LOG("Portal configuration command %u %s.", static_cast<unsigned>(command.type), saved ? "saved" : "rejected");

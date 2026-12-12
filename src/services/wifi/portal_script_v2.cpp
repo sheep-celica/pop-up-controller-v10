@@ -205,9 +205,20 @@ const char APP_JS_V2[] = R"JS((function () {
     var areas = [["pop-up", "Pop-up behavior", "Sleepy-eyes behavior and position"], ["inputs", "Inputs and remote", "Remote mappings and headlight behavior"],
       ["safety", "Safety", "Movement protections and safety overrides"], ["power", "Power", "Controller and remote sleep timing"],
       ["calibration", "Calibration", "Battery and current readout calibrations"], ["wifi", "Wi-Fi", "Identity and radio status"]];
-    return '<nav class="config-nav-list" aria-label="Configuration areas">' + areas.map(function (area) {
+    var navigation = '<nav class="config-nav-list" aria-label="Configuration areas">' + areas.map(function (area) {
       return '<a class="config-nav-item" href="/configuration-' + area[0] + '"><span class="config-icon-tile" aria-hidden="true">' + icons[area[0]] + '</span><span class="config-item-copy"><strong>' + area[1] + '</strong><small>' + area[2] + '</small></span>' + chevron + '</a>';
     }).join("") + '</nav>';
+    var danger = '<section class="factory-reset-zone" aria-labelledby="factory-reset-title"><h2 id="factory-reset-title">Danger zone</h2><div><span><strong>Factory reset controller</strong><small>Reset calibration, settings, statistics and errors while preserving controller identity.</small></span><button class="button danger" id="factory-reset-open" type="button">Factory reset</button></div></section>' +
+      '<dialog id="factory-reset-dialog"><form method="dialog"><h2>Factory reset controller?</h2><p>Battery, motor-current and timing calibration, configuration, statistics, errors, diagnostics, remote pairing and the Wi-Fi password will be cleared. Manufacturing and Wi-Fi identity will be preserved.</p><label class="field"><span>Type RESET to continue</span><input id="factory-reset-confirmation" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button danger" id="factory-reset-confirm" value="default" type="button" disabled>Factory reset</button></div></form></dialog>';
+    return navigation + danger;
+  }
+
+  function bindFactoryReset() {
+    var open = document.getElementById("factory-reset-open"), dialog = document.getElementById("factory-reset-dialog"), input = document.getElementById("factory-reset-confirmation"), confirm = document.getElementById("factory-reset-confirm");
+    if (!open || !dialog || !input || !confirm) return;
+    open.addEventListener("click", function () { input.value = ""; confirm.disabled = true; dialog.showModal(); input.focus(); });
+    input.addEventListener("input", function () { confirm.disabled = input.value !== "RESET"; });
+    confirm.addEventListener("click", function () { if (input.value !== "RESET") return; confirm.disabled = true; var body = new URLSearchParams(); body.set("confirmation", input.value); fetch("/api/factory-reset", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); dialog.close(); if (notice) { notice.hidden = false; notice.className = "notice success"; notice.textContent = "Factory reset accepted. Reconnect to the same controller Wi-Fi network after it restarts."; } }).catch(function (error) { confirm.disabled = false; showError(error); }); });
   }
 
   function checkbox(name, label, checked) {
@@ -797,7 +808,7 @@ const char APP_JS_V2[] = R"JS((function () {
   function loadPage() {
     if (page === "home") return;
     document.getElementById("page-title").textContent = titles[page] || "Controller";
-    if (page === "configuration") { content.innerHTML = renderConfiguration(); return; }
+    if (page === "configuration") { content.innerHTML = renderConfiguration(); bindFactoryReset(); return; }
     if (page === "calibration-battery-voltage") {
       var calibrationBack = document.querySelector(".back");
       if (calibrationBack) { calibrationBack.href = "/configuration-calibration"; calibrationBack.textContent = "\u2039 Calibration"; }
