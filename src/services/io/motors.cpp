@@ -187,8 +187,14 @@ namespace {
         DRV8243& motor,
         DRV8243& inactive_motor,
         const char* name,
-        uint32_t duration_ms)
+        uint32_t duration_ms,
+        MotorCurrentCalibrationResult* result)
     {
+        if (result) {
+            *result = {};
+            result->reason = "unknown";
+            result->duration_ms = duration_ms;
+        }
         LOG(
             "%s motor current measurement started: duration=%lu ms.",
             name,
@@ -209,6 +215,7 @@ namespace {
             delay(10);
         }
         const float zero_current_a = zero_current_sum / zero_sample_count;
+        if (result) result->zero_current_a = zero_current_a;
 
         motor.run(100.0f);
         // Allow the output and load current to settle before the first active sample.
@@ -238,13 +245,20 @@ namespace {
         motor.set_stall_protection_enabled(stall_protection_was_enabled);
 
         if (sample_count == 0) {
+            if (result) result->reason = "no_samples";
             LOG("MOTOR_CAL_RESULT motor=%s status=failed reason=no_samples", name);
             return false;
         }
 
         const float active_current_a = active_current_sum / sample_count;
         const float measured_delta_a = active_current_a - zero_current_a;
+        if (result) {
+            result->sample_count = sample_count;
+            result->active_current_a = active_current_a;
+            result->uncorrected_current_a = measured_delta_a;
+        }
         if (measured_delta_a <= 0.1f) {
+            if (result) result->reason = "signal_too_small";
             LOG(
                 "MOTOR_CAL_RESULT motor=%s status=failed reason=signal_too_small zero_a=%.6f active_a=%.6f delta_a=%.6f samples=%lu",
                 name,
@@ -273,6 +287,10 @@ namespace {
             zero_current_a,
             active_current_a,
             measured_delta_a);
+        if (result) {
+            result->success = true;
+            result->reason = "";
+        }
         return true;
     }
 
@@ -677,7 +695,11 @@ bool print_motor_stall_protection_config()
     return true;
 }
 
-bool calibrate_motor_current(MotorCalibrationScope scope, uint32_t duration_ms)
+bool calibrate_motor_current(
+    MotorCalibrationScope scope,
+    uint32_t duration_ms,
+    MotorCurrentCalibrationResult* rh_result,
+    MotorCurrentCalibrationResult* lh_result)
 {
 #if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
     bool ok = true;
@@ -686,20 +708,24 @@ bool calibrate_motor_current(MotorCalibrationScope scope, uint32_t duration_ms)
             RH_DRV8243_MOTOR,
             LH_DRV8243_MOTOR,
             "RH",
-            duration_ms) && ok;
+            duration_ms,
+            rh_result) && ok;
     }
     if (scope == MotorCalibrationScope::LH || scope == MotorCalibrationScope::BOTH) {
         ok = calibrate_one_motor(
             LH_DRV8243_MOTOR,
             RH_DRV8243_MOTOR,
             "LH",
-            duration_ms) && ok;
+            duration_ms,
+            lh_result) && ok;
     }
     LOG("Motor current measurement %s.", ok ? "completed successfully" : "completed with errors");
     return ok;
 #else
     (void)scope;
     (void)duration_ms;
+    (void)rh_result;
+    (void)lh_result;
     LOG("Motor current calibration is unsupported on this board.");
     return false;
 #endif

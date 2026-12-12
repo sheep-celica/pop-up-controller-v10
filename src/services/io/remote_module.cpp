@@ -19,6 +19,8 @@ bool is_remote_module_supported() { return false; }
 bool is_remote_module_io_connected() { return false; }
 bool is_remote_module_radio_connected() { return false; }
 bool is_remote_module_connected() { return false; }
+bool is_remote_module_installed() { return false; }
+bool set_remote_module_installed(bool installed) { return !installed; }
 uint8_t get_remote_module_radio_part_number() { return 0xFF; }
 uint8_t get_remote_module_radio_version() { return 0xFF; }
 bool read_remote_module_pair_button() { return false; }
@@ -45,7 +47,8 @@ bool test_remote_module_communication_timing(uint16_t) { return false; }
 bool test_remote_wake_signal(uint8_t) { return false; }
 bool test_remote_carrier_sense(uint8_t) { return false; }
 bool test_remote_wor(uint16_t) { return false; }
-bool prepare_remote_module_for_deep_sleep(RemoteSleepProfile) { return true; }
+bool prepare_remote_module_for_deep_sleep(
+    RemoteSleepProfile, const RemoteSleepRadioConfig&) { return true; }
 
 #else
 
@@ -95,6 +98,7 @@ namespace {
     constexpr uint32_t kEv1527TransmitterIdMask = 0x000FFFFFul;
     constexpr char kRemotePreferencesNamespace[] = "remote_radio";
     constexpr char kPairedRemoteIdKey[] = "ev1527_id";
+    constexpr char kRemoteModuleInstalledKey[] = "installed";
 
     enum class PairLedMode : uint8_t { Off, Pairing, Success, Failure };
 
@@ -106,6 +110,7 @@ namespace {
     Preferences s_remote_preferences;
     RCSwitch s_remote_receiver;
     bool s_preferences_ready = false;
+    bool s_remote_module_installed = false;
     uint32_t s_paired_remote_id = 0;
     uint32_t s_paired_remote_frame_count = 0;
     RemotePairingResult s_pairing_result = RemotePairingResult::Idle;
@@ -532,9 +537,27 @@ void setup_remote_module()
     if (s_preferences_ready) {
         s_paired_remote_id =
             s_remote_preferences.getUInt(kPairedRemoteIdKey, 0) & kEv1527TransmitterIdMask;
+        s_remote_module_installed = s_remote_preferences.getBool(kRemoteModuleInstalledKey, false);
+        if ((s_io_connected || s_radio_connected) && !s_remote_module_installed) {
+            s_remote_module_installed =
+                s_remote_preferences.putBool(kRemoteModuleInstalledKey, true) > 0;
+        }
     }
     if (s_io_connected) (void)set_remote_module_status_led(s_radio_connected);
     log_remote_module_status();
+}
+
+bool is_remote_module_installed()
+{
+    return s_remote_module_installed;
+}
+
+bool set_remote_module_installed(bool installed)
+{
+    if (!s_preferences_ready) return false;
+    if (s_remote_preferences.putBool(kRemoteModuleInstalledKey, installed) == 0) return false;
+    s_remote_module_installed = installed;
+    return true;
 }
 
 void disable_remote_module()
@@ -980,7 +1003,9 @@ bool test_remote_carrier_sense(uint8_t duration_seconds)
     return true;
 }
 
-bool prepare_remote_module_for_deep_sleep(RemoteSleepProfile profile)
+bool prepare_remote_module_for_deep_sleep(
+    RemoteSleepProfile profile,
+    const RemoteSleepRadioConfig& sleep_config)
 {
     // Turn off all PCA9536-driven indicators before the ESP32 sleeps. Clear
     // pending animation state as no further update loop iteration is expected.
@@ -1010,13 +1035,16 @@ bool prepare_remote_module_for_deep_sleep(RemoteSleepProfile profile)
     }
 
     const uint64_t numerator =
-        static_cast<uint64_t>(config::pins::remote_module::WOR_SAMPLE_INTERVAL_MS) *
+        static_cast<uint64_t>(sleep_config.polling_interval_ms) *
         kCc1101CrystalFrequencyHz;
     const uint32_t event0 = static_cast<uint32_t>(
         (numerator + 375'000u) / 750'000u);
     if (event0 == 0 || event0 > 0xFFFFu) return false;
 
-    constexpr uint8_t kSleepMcsm2 = 0x10; // Early no-carrier termination, RX_TIME=0.
+    const uint8_t sleep_mcsm2 =
+        sleep_config.receiver_mode == RemoteSleepReceiverMode::WakeOnRadio
+            ? static_cast<uint8_t>(0x10u | sleep_config.rx_time)
+            : 0x07u; // Stay in RX continuously; no WOR/RX timeout.
     constexpr uint8_t kSleepWorControl = 0x78;
     // WOR only needs to detect a deliberately held keyfob, not decode it.
     // Limit LNA and DVGA gain and use the maximum absolute threshold adjustment
@@ -1024,12 +1052,23 @@ bool prepare_remote_module_for_deep_sleep(RemoteSleepProfile profile)
     // threshold. Standard and long-term sleep use the strongest documented
     // gain restrictions for an approximate -54 dBm threshold. Awake reception
     // is configured separately and remains at full sensitivity.
-    const bool initial_range = profile == RemoteSleepProfile::InitialRange;
-    const uint8_t sleep_agcctrl2 = initial_range ? 0xBB : 0xFB;
-    const int32_t carrier_threshold_dbm_approx = initial_range ? -60 : -54;
-    constexpr uint8_t kSleepAgcctrl1 = 0x47;
-    // Calibrate on every fourth automatic RX transition instead of every poll.
-    constexpr uint8_t kSleepMcsm0 = 0x38;
+    const int8_t carrier_threshold_dbm_approx =
+        profile == RemoteSleepProfile::InitialRange
+            ? sleep_config.initial_carrier_threshold_dbm
+            : sleep_config.long_term_carrier_threshold_dbm;
+    // The two characterized gain bands have nominal zero-adjustment carrier
+    // thresholds of -67 dBm (0xBB) and -61 dBm (0xFB). AGCCTRL1 then provides
+    // a signed -7..+7 dB adjustment in one-dB steps.
+    const bool use_sensitive_gain_band = carrier_threshold_dbm_approx <= -60;
+    const int8_t carrier_threshold_base_dbm =
+        use_sensitive_gain_band ? -67 : -61;
+    const int8_t carrier_threshold_adjustment_db =
+        carrier_threshold_dbm_approx - carrier_threshold_base_dbm;
+    const uint8_t sleep_agcctrl2 = use_sensitive_gain_band ? 0xBB : 0xFB;
+    const uint8_t sleep_agcctrl1 = static_cast<uint8_t>(
+        0x40u | (static_cast<uint8_t>(carrier_threshold_adjustment_db) & 0x0Fu));
+    const uint8_t sleep_mcsm0 =
+        sleep_config.calibrate_every_fourth_wake ? 0x38 : 0x18;
 
     s_remote_receiver.disableReceive();
     bool configured = strobe_cc1101(kCc1101IdleStrobe);
@@ -1038,20 +1077,24 @@ bool prepare_remote_module_for_deep_sleep(RemoteSleepProfile profile)
     configured = configured && write_cc1101_register(
         kCc1101Iocfg2Register, kCc1101CarrierSenseInverted);
     configured = configured && write_cc1101_register(
-        kCc1101Mcsm2Register, kSleepMcsm2);
+        kCc1101Mcsm2Register, sleep_mcsm2);
     configured = configured && write_cc1101_register(
-        kCc1101Mcsm0Register, kSleepMcsm0);
+        kCc1101Mcsm0Register, sleep_mcsm0);
     configured = configured && write_cc1101_register(
         kCc1101Agcctrl2Register, sleep_agcctrl2);
     configured = configured && write_cc1101_register(
-        kCc1101Agcctrl1Register, kSleepAgcctrl1);
-    configured = configured && write_cc1101_register(
-        kCc1101Worevt1Register, static_cast<uint8_t>(event0 >> 8));
-    configured = configured && write_cc1101_register(
-        kCc1101Worevt0Register, static_cast<uint8_t>(event0));
-    configured = configured && write_cc1101_register(
-        kCc1101WorctrlRegister, kSleepWorControl);
-    configured = configured && strobe_cc1101(kCc1101WorStrobe);
+        kCc1101Agcctrl1Register, sleep_agcctrl1);
+    if (sleep_config.receiver_mode == RemoteSleepReceiverMode::WakeOnRadio) {
+        configured = configured && write_cc1101_register(
+            kCc1101Worevt1Register, static_cast<uint8_t>(event0 >> 8));
+        configured = configured && write_cc1101_register(
+            kCc1101Worevt0Register, static_cast<uint8_t>(event0));
+        configured = configured && write_cc1101_register(
+            kCc1101WorctrlRegister, kSleepWorControl);
+        configured = configured && strobe_cc1101(kCc1101WorStrobe);
+    } else {
+        configured = configured && strobe_cc1101(kCc1101RxStrobe);
+    }
 
     // SWOR takes effect when CSn is released HIGH. Retain that level through
     // ESP32 deep sleep; otherwise the floating CSn pad wakes the CC1101 into
@@ -1063,14 +1106,18 @@ bool prepare_remote_module_for_deep_sleep(RemoteSleepProfile profile)
     if (cs_held) gpio_deep_sleep_hold_en();
     configured = configured && cs_held;
 
-    LOG("Remote module sleep preparation: LEDs=%s WOR=%s CS_hold=%s interval_ms=%lu GDO2=carrier_active_low GDO0=high_z profile=%s carrier_threshold_dbm_approx=%ld calibration=every_fourth_wake.",
+    LOG("Remote module sleep preparation: LEDs=%s receiver=%s CS_hold=%s interval_ms=%lu rx_time=%u GDO2=carrier_active_low GDO0=high_z profile=%s carrier_threshold_dbm=%ld agcctrl2=0x%02X agcctrl1=0x%02X calibration=%s.",
         leds_off ? "off" : "failed",
-        configured ? "enabled" : "failed",
+        sleep_config.receiver_mode == RemoteSleepReceiverMode::WakeOnRadio ? "wake_on_radio" : "continuous",
         cs_held ? "enabled" : "failed",
-        static_cast<unsigned long>(config::pins::remote_module::WOR_SAMPLE_INTERVAL_MS),
-        initial_range ? "initial_range" :
+        static_cast<unsigned long>(sleep_config.polling_interval_ms),
+        static_cast<unsigned>(sleep_config.rx_time),
+        profile == RemoteSleepProfile::InitialRange ? "initial_range" :
             (profile == RemoteSleepProfile::LongTerm ? "long_term" : "standard"),
-        static_cast<long>(carrier_threshold_dbm_approx));
+        static_cast<long>(carrier_threshold_dbm_approx),
+        sleep_agcctrl2,
+        sleep_agcctrl1,
+        sleep_config.calibrate_every_fourth_wake ? "every_fourth_wake" : "every_wake");
     return leds_off && configured;
 }
 

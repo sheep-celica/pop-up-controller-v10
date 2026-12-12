@@ -50,11 +50,7 @@ namespace {
             return;
         }
 
-        if (is_forced_bench_mode_active())
-        {
-            LOG("BENCH MODE source=forced");
-        }
-        else if (is_automatic_bench_mode_active())
+        if (is_automatic_bench_mode_active())
         {
             LOG("BENCH MODE source=low_voltage");
         }

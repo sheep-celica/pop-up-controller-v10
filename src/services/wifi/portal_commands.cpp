@@ -19,7 +19,18 @@
 #include "services/utilities/utilities.h"
 #include "services/wifi/wifi_identity.h"
 
-namespace { QueueHandle_t s_queue = nullptr; }
+namespace {
+    QueueHandle_t s_queue = nullptr;
+    portMUX_TYPE s_motor_calibration_lock = portMUX_INITIALIZER_UNLOCKED;
+    PortalMotorCalibrationState s_motor_calibration_state{};
+
+    void set_motor_calibration_state(const PortalMotorCalibrationState& state)
+    {
+        portENTER_CRITICAL(&s_motor_calibration_lock);
+        s_motor_calibration_state = state;
+        portEXIT_CRITICAL(&s_motor_calibration_lock);
+    }
+}
 
 bool setup_portal_commands()
 {
@@ -31,6 +42,38 @@ bool setup_portal_commands()
 bool enqueue_portal_command(const PortalCommand& command)
 {
     return s_queue && xQueueSend(s_queue, &command, 0) == pdTRUE;
+}
+
+PortalMotorCalibrationState get_portal_motor_calibration_state()
+{
+    PortalMotorCalibrationState state;
+    portENTER_CRITICAL(&s_motor_calibration_lock);
+    state = s_motor_calibration_state;
+    portEXIT_CRITICAL(&s_motor_calibration_lock);
+    return state;
+}
+
+bool mark_portal_motor_calibration_queued(MotorCalibrationScope scope, uint32_t duration_ms)
+{
+    PortalMotorCalibrationState state = get_portal_motor_calibration_state();
+    if (state.status == PortalMotorCalibrationStatus::QUEUED ||
+        state.status == PortalMotorCalibrationStatus::RUNNING) return false;
+    state.status = PortalMotorCalibrationStatus::QUEUED;
+    state.scope = scope;
+    state.result = {};
+    state.result.duration_ms = duration_ms;
+    ++state.revision;
+    set_motor_calibration_state(state);
+    return true;
+}
+
+void cancel_portal_motor_calibration_queue()
+{
+    PortalMotorCalibrationState state = get_portal_motor_calibration_state();
+    if (state.status != PortalMotorCalibrationStatus::QUEUED) return;
+    state.status = PortalMotorCalibrationStatus::FAILED;
+    ++state.revision;
+    set_motor_calibration_state(state);
 }
 
 void process_portal_commands()
@@ -49,6 +92,8 @@ void process_portal_commands()
             case PortalCommandType::SET_POP_UP_RUNTIME:
                 saved = set_pop_up_min_state_persist_ms(command.values32[0]) &&
                         set_pop_up_sensing_delay_us(command.values32[1]); break;
+            case PortalCommandType::SET_POP_UP_TIMEOUT:
+                saved = are_pop_ups_idle_or_timed_out() && set_pop_up_timeout_ms(command.values32[0]); break;
             case PortalCommandType::SET_LIGHT_SWITCH_DELAYS:
                 saved = set_light_switch_head_delay_ms(command.values32[0]) &&
                         set_light_switch_off_delay_ms(command.values32[1]); break;
@@ -64,16 +109,58 @@ void process_portal_commands()
                     static_cast<RemoteInputAction>(command.values8[3])}}); break;
             case PortalCommandType::START_REMOTE_PAIRING:
                 saved = start_remote_module_pairing(); break;
+            case PortalCommandType::SET_REMOTE_MODULE_INSTALLED:
+                saved = set_remote_module_installed(command.enabled); break;
             case PortalCommandType::SET_ILLUMINATION_REPORTING:
                 saved = set_illumination_fault_reporting_enabled(command.enabled); break;
             case PortalCommandType::SET_STALL_PROTECTION:
                 saved = are_pop_ups_idle_or_timed_out() && save_motor_stall_protection_config({command.enabled, command.values_float[0], command.values32[0], command.values32[1]}); break;
-            case PortalCommandType::SET_IDLE_TIMEOUT:
-                saved = set_idle_time_to_power_off_seconds(command.values32[0]); break;
-            case PortalCommandType::SET_FORCED_BENCH:
-                saved = save_forced_bench_mode_configuration(command.enabled); break;
+            case PortalCommandType::SET_POWER_CONFIGURATION: {
+                PowerConfiguration configuration{};
+                configuration.idle_timeout_s = command.values32[0];
+                configuration.initial_stage_duration_s = command.values32[1];
+                configuration.wake_evaluation_s = command.values32[2];
+                configuration.remote_radio.polling_interval_ms = command.values32[3];
+                configuration.remote_radio.receiver_mode =
+                    static_cast<RemoteSleepReceiverMode>(command.values8[0]);
+                configuration.remote_radio.rx_time = command.values8[1];
+                configuration.remote_radio.calibrate_every_fourth_wake = command.values8[2] != 0;
+                configuration.two_stage_remote_sleep_enabled = command.values8[3] != 0;
+                configuration.remote_radio.initial_carrier_threshold_dbm =
+                    static_cast<int8_t>(command.values8[4]);
+                configuration.remote_radio.long_term_carrier_threshold_dbm =
+                    static_cast<int8_t>(command.values8[5]);
+                saved = save_power_configuration(configuration);
+                break;
+            }
             case PortalCommandType::SET_BATTERY_CALIBRATION:
                 saved = write_battery_voltage_calibration(command.values_float[0], command.values_float[1]); break;
+            case PortalCommandType::RUN_MOTOR_CURRENT_CALIBRATION: {
+                PortalMotorCalibrationState state = get_portal_motor_calibration_state();
+                state.status = PortalMotorCalibrationStatus::RUNNING;
+                set_motor_calibration_state(state);
+                MotorCurrentCalibrationResult result{};
+                const MotorCalibrationScope scope = static_cast<MotorCalibrationScope>(command.values8[0]);
+                saved = are_pop_ups_idle_or_timed_out() &&
+                    calibrate_motor_current(
+                        scope,
+                        command.values32[0],
+                        scope == MotorCalibrationScope::RH ? &result : nullptr,
+                        scope == MotorCalibrationScope::LH ? &result : nullptr);
+                if (!saved && !result.reason) result.reason = "pop_ups_not_idle";
+                state = get_portal_motor_calibration_state();
+                state.scope = scope;
+                state.result = result;
+                state.status = saved ? PortalMotorCalibrationStatus::COMPLETE : PortalMotorCalibrationStatus::FAILED;
+                ++state.revision;
+                set_motor_calibration_state(state);
+                break;
+            }
+            case PortalCommandType::SAVE_MOTOR_CURRENT_CALIBRATION:
+                saved = are_pop_ups_idle_or_timed_out() &&
+                    save_motor_current_calibration(MotorCalibrationScope::RH, command.values_float[0], 0.0f) &&
+                    save_motor_current_calibration(MotorCalibrationScope::LH, command.values_float[1], 0.0f);
+                break;
             case PortalCommandType::SET_WIFI_ENABLED:
                 saved = save_wifi_enabled_configuration(command.enabled); break;
             case PortalCommandType::SET_WIFI_PASSWORD:
@@ -95,4 +182,7 @@ void process_portal_commands()
 bool setup_portal_commands() { return false; }
 bool enqueue_portal_command(const PortalCommand&) { return false; }
 void process_portal_commands() {}
+PortalMotorCalibrationState get_portal_motor_calibration_state() { return {}; }
+bool mark_portal_motor_calibration_queued(MotorCalibrationScope, uint32_t) { return false; }
+void cancel_portal_motor_calibration_queue() {}
 #endif

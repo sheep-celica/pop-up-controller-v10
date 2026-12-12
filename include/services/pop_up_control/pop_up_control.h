@@ -28,6 +28,8 @@ bool set_sleepy_eye_position_override(bool enabled, uint8_t position);
 bool reset_pop_up_configuration_to_defaults();
 uint32_t get_pop_up_min_state_persist_ms();
 bool set_pop_up_min_state_persist_ms(uint32_t min_state_persist_ms);
+uint32_t get_pop_up_timeout_ms();
+bool set_pop_up_timeout_ms(uint32_t timeout_ms);
 uint32_t get_pop_up_sensing_delay_us();
 bool set_pop_up_sensing_delay_us(uint32_t sensing_delay_us);
 uint32_t get_light_switch_head_delay_ms();

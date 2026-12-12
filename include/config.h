@@ -12,6 +12,8 @@ namespace config
     namespace pop_up
     {
         constexpr uint32_t TIMEOUT_MS                       = 2500;
+        constexpr uint32_t TIMEOUT_MIN_MS                   = 1000;
+        constexpr uint32_t TIMEOUT_MAX_MS                   = 5000;
         constexpr uint32_t FORCE_POLL_PERIOD_MS             = 5000;
         constexpr uint32_t SENSING_DELAY_US                 = 1000;
         constexpr uint32_t MIN_STATE_PERSIST_MS             = 5;
@@ -68,8 +70,6 @@ namespace config
         constexpr uint8_t       BATTERY_VOLTAGE_AVERAGE_SAMPLES = 8;
         constexpr uint8_t       BATTERY_TIMING_PROFILE_RUNS     = 8;
         constexpr float         BENCH_MODE_MAX_BATTERY_V        = 7.0f;  // Below this, treat supply as USB/bench rather than car battery.
-        constexpr const char*   BENCH_MODE_NAMESPACE            = "bench_mode";
-        constexpr const char*   FORCED_BENCH_MODE_KEY           = "forced";
 
         namespace statistics
         {

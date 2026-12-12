@@ -133,6 +133,9 @@ public:
      */
     void set_sensing_delay_us(uint32_t sensing_delay_us);
 
+    uint32_t get_timeout_ms() const;
+    void set_timeout_ms(uint32_t timeout_ms);
+
     /**
      * @brief Get the current target state of the pop-up
      *
@@ -203,6 +206,7 @@ private:
     mutable uint32_t reported_state_since_ms_;
     uint32_t min_state_persist_ms_;
     uint32_t sensing_delay_us_;
+    uint32_t timeout_ms_;
 
 
 

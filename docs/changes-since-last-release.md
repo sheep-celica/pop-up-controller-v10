@@ -6,7 +6,15 @@ Current base release: `v2.2.0` (released 2026-08-18, commit `32be130`)
 
 ## Unreleased
 
-- Reworked and restyled the portal Pop-up behavior page with confirmed safety overrides, a fixed-position selector, protected advanced sensing settings, and live RH/LH timing tables with a scatter plot.
+- Added a manufacturing-only guided motor-current calibration page with independent RH/LH tests, configurable resistance and duration, DMM-based scale calculation, and persisted two-channel saving.
+- Added the manufacturing-only guided battery-voltage calibration page with live readings, removable DMM/controller samples, least-squares A/B calculation, manual adjustment, and persisted saving.
+- Reworked the Calibration page with live voltage and read-only electrical calibration values; manufacturing procedure links now require a shared, persistent browser-access cookie and calibration writes enforce the same access check.
+- Restyled the Diagnostics page and added a persisted remote-module-installed toggle that automatically enables when remote hardware is detected and suppresses absent-module health faults when disabled.
+- Reworked the Configuration navigation into a full-width list with corrected SVG icons, clearer descriptions, and responsive navigation rows.
+- Simplified disconnected portal pages with a compact controller-unavailable state and clearer recovery guidance.
+- Restyled the portal Statistics page with compact lifetime metrics, an RH/LH movement comparison table, and grouped local and remote input counters.
+- Reworked the portal Safety page around confirmed headlight overrides, a persisted pop-up timeout, and protected collapsible motor-stall settings; removed duplicate override controls from the Pop-up behavior and Inputs pages.
+- Reworked and restyled the portal Pop-up behavior page with a fixed-position selector, protected advanced sensing settings, and live RH/LH timing tables with a scatter plot.
 - Added persisted, independently configurable stable-HEAD and stable-OFF light-switch qualification delays, exposed them in the portal, and moved stall-protection controls out of the Pop-up behavior page for later placement on Safety and faults.
 - Restyled the Wi-Fi configuration page with controller identity details, a confirmed disable flow, and an optional persisted network password with reveal and validation controls.
 - Renamed the manufacturing page's board-revision label and added responsive diagnostic cards, improved empty states, current/previous boot-cycle sections, and a confirmed clear-errors action to the portal Errors page.
@@ -70,7 +78,11 @@ Current base release: `v2.2.0` (released 2026-08-18, commit `32be130`)
 
 ### Firmware
 
-- Added a persisted forced bench-mode lock with serial configuration/status commands, reboot-delayed changes, normal movement-command blocking, and explicit inactive-output Hi-Z interlocks during sequential motor-current calibration and testing.
+- Increased the default Revision F ESP32-S3 automatic deep-sleep timeout from 10 seconds to 15 minutes.
+- Removed the persisted forced bench-mode override and its portal and serial controls; bench mode is now selected only from the measured supply voltage.
+- Reworked the portal Power page with a days/hours/seconds controller sleep editor and a readable total delay summary.
+- Added persisted Power-page controls for the remote receiver sleep mode, WOR polling and receive timing, radio calibration frequency, two-stage timing and wake qualification, and calibrated initial/long-term range profiles, plus live remote-sleep status.
+- Expanded initial and long-term remote carrier thresholds to configurable -74 through -54 dBm values in 1 dB steps, and added the compact themed number steppers from the latest configuration demos to every numeric portal field.
 
 - Added 200 ms continuous qualification for Revision E fault-expander signals; pending motor and sensing faults temporarily inhibit only the affected pop-up, while confirmed faults retain the existing latched lockout and error reporting.
 - Added a persisted sleepy-eye position override so installations without the manual control module can use a fixed synchronized position through the serial app commands.

@@ -27,7 +27,6 @@ namespace {
         "printPopUpTimingCalibration",
         "printBatteryVoltageCalibration",
         "printErrors",
-        "printForcedBenchMode",
         "printIlluminationFaultReporting",
         "printMotorCurrentCalibration",
         "printPopUpMinStatePersistMs",

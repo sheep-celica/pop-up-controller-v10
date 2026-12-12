@@ -9,6 +9,17 @@ enum class MotorCalibrationScope : uint8_t
     BOTH
 };
 
+struct MotorCurrentCalibrationResult
+{
+    bool success;
+    const char* reason;
+    uint32_t duration_ms;
+    uint32_t sample_count;
+    float zero_current_a;
+    float active_current_a;
+    float uncorrected_current_a;
+};
+
 struct MotorStallProtectionConfig
 {
     bool enabled;
@@ -42,7 +53,11 @@ void clear_motor_stall_faults();
 bool get_motor_stall_protection_config(MotorStallProtectionConfig& stall_config);
 bool save_motor_stall_protection_config(const MotorStallProtectionConfig& stall_config);
 bool print_motor_stall_protection_config();
-bool calibrate_motor_current(MotorCalibrationScope scope, uint32_t duration_ms);
+bool calibrate_motor_current(
+    MotorCalibrationScope scope,
+    uint32_t duration_ms,
+    MotorCurrentCalibrationResult* rh_result = nullptr,
+    MotorCurrentCalibrationResult* lh_result = nullptr);
 bool save_motor_current_calibration(
     MotorCalibrationScope scope,
     float scale,

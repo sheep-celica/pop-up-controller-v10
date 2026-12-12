@@ -41,6 +41,7 @@ PopUp::PopUp(PopUpMotor* motor, int sensing_pin, PopUpId pop_up_id)
       reported_state_since_ms_(0),
       min_state_persist_ms_(config::pop_up::MIN_STATE_PERSIST_MS),
       sensing_delay_us_(config::pop_up::SENSING_DELAY_US),
+      timeout_ms_(config::pop_up::TIMEOUT_MS),
       timing_calibration(PopUpTimingCalibration())
 {
 }
@@ -312,7 +313,7 @@ void PopUp::update()
 
       int elapsed_time = millis() - movement_start_time;
 
-      if (elapsed_time > config::pop_up::TIMEOUT_MS)  // Disable motor if position is not reached in reasonable time
+      if (elapsed_time > timeout_ms_)  // Disable motor if position is not reached in reasonable time
       {
           _stop_motor(true);
       }
@@ -415,6 +416,16 @@ uint32_t PopUp::get_sensing_delay_us() const
 void PopUp::set_sensing_delay_us(uint32_t sensing_delay_us)
 {
     sensing_delay_us_ = sensing_delay_us;
+}
+
+uint32_t PopUp::get_timeout_ms() const
+{
+    return timeout_ms_;
+}
+
+void PopUp::set_timeout_ms(uint32_t timeout_ms)
+{
+    timeout_ms_ = timeout_ms;
 }
 
 PopUpState PopUp::get_target() const

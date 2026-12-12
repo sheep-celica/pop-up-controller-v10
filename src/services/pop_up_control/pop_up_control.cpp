@@ -31,6 +31,7 @@ namespace {
   constexpr const char* kPopUpRuntimeConfigNamespace = "popup_cfg";
   constexpr const char* kMinStatePersistMsKey = "min_p_ms";
   constexpr const char* kSensingDelayUsKey = "sns_d_us";
+  constexpr const char* kTimeoutMsKey = "timeout_ms";
   constexpr const char* kLightSwitchHeadDelayMsKey = "head_d_ms";
   constexpr const char* kLightSwitchOffDelayMsKey = "off_d_ms";
 
@@ -47,6 +48,7 @@ namespace {
   bool s_pop_up_runtime_config_loaded = false;
   uint32_t s_pop_up_min_state_persist_ms = config::pop_up::MIN_STATE_PERSIST_MS;
   uint32_t s_pop_up_sensing_delay_us = config::pop_up::SENSING_DELAY_US;
+  uint32_t s_pop_up_timeout_ms = config::pop_up::TIMEOUT_MS;
   uint32_t s_light_switch_head_delay_ms = config::pop_up::DELAY_TO_GO_UP_MS;
   uint32_t s_light_switch_off_delay_ms = config::pop_up::DELAY_TO_GO_DOWN_MS;
 
@@ -56,6 +58,8 @@ namespace {
     LH_POP_UP.set_min_state_persist_ms(s_pop_up_min_state_persist_ms);
     RH_POP_UP.set_sensing_delay_us(s_pop_up_sensing_delay_us);
     LH_POP_UP.set_sensing_delay_us(s_pop_up_sensing_delay_us);
+    RH_POP_UP.set_timeout_ms(s_pop_up_timeout_ms);
+    LH_POP_UP.set_timeout_ms(s_pop_up_timeout_ms);
   }
 
   void ensure_sleepy_eye_config_loaded()
@@ -148,6 +152,9 @@ namespace {
         s_light_switch_head_delay_ms = config::pop_up::DELAY_TO_GO_UP_MS;
       if (s_light_switch_off_delay_ms < config::pop_up::LIGHT_SWITCH_DELAY_MIN_MS || s_light_switch_off_delay_ms > config::pop_up::LIGHT_SWITCH_DELAY_MAX_MS)
         s_light_switch_off_delay_ms = config::pop_up::DELAY_TO_GO_DOWN_MS;
+      s_pop_up_timeout_ms = s_pop_up_runtime_config_preferences.getUInt(kTimeoutMsKey, config::pop_up::TIMEOUT_MS);
+      if (s_pop_up_timeout_ms < config::pop_up::TIMEOUT_MIN_MS || s_pop_up_timeout_ms > config::pop_up::TIMEOUT_MAX_MS)
+        s_pop_up_timeout_ms = config::pop_up::TIMEOUT_MS;
 
       apply_pop_up_runtime_config();
       s_pop_up_runtime_config_loaded = true;
@@ -401,6 +408,7 @@ bool reset_pop_up_configuration_to_defaults()
   restore_sleepy_eye_mode_indicator();
   s_pop_up_min_state_persist_ms = config::pop_up::MIN_STATE_PERSIST_MS;
   s_pop_up_sensing_delay_us = config::pop_up::SENSING_DELAY_US;
+  s_pop_up_timeout_ms = config::pop_up::TIMEOUT_MS;
   s_light_switch_head_delay_ms = config::pop_up::DELAY_TO_GO_UP_MS;
   s_light_switch_off_delay_ms = config::pop_up::DELAY_TO_GO_DOWN_MS;
   s_pop_up_runtime_config_loaded = true;
@@ -428,6 +436,22 @@ bool set_pop_up_min_state_persist_ms(uint32_t min_state_persist_ms)
 
   s_pop_up_min_state_persist_ms = min_state_persist_ms;
   s_pop_up_runtime_config_loaded = true;
+  apply_pop_up_runtime_config();
+  return true;
+}
+
+uint32_t get_pop_up_timeout_ms()
+{
+  ensure_pop_up_runtime_config_loaded();
+  return s_pop_up_timeout_ms;
+}
+
+bool set_pop_up_timeout_ms(uint32_t timeout_ms)
+{
+  if (timeout_ms < config::pop_up::TIMEOUT_MIN_MS || timeout_ms > config::pop_up::TIMEOUT_MAX_MS) return false;
+  ensure_pop_up_runtime_config_loaded();
+  if (s_pop_up_runtime_config_preferences.putUInt(kTimeoutMsKey, timeout_ms) != sizeof(uint32_t)) return false;
+  s_pop_up_timeout_ms = timeout_ms;
   apply_pop_up_runtime_config();
   return true;
 }

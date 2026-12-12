@@ -13,6 +13,11 @@ namespace config
         constexpr const char* UNIQUE_ID_KEY = "unique_id";
         constexpr const char* ENABLED_KEY = "enabled";
         constexpr const char* PASSWORD_KEY = "password";
+        // Shared manufacturing-browser key. Opening /manufacturing/unlock?key=<key>
+        // stores a persistent cookie that enables manufacturing-only portal tools.
+        constexpr const char* MANUFACTURING_ACCESS_KEY = "iKnowWhatImDoing";
+        constexpr const char* MANUFACTURING_ACCESS_COOKIE = "manufacturing_access";
+        constexpr uint32_t MANUFACTURING_ACCESS_MAX_AGE_S = 31536000;
         constexpr size_t PASSWORD_MIN_LENGTH = 8;
         constexpr size_t PASSWORD_MAX_LENGTH = 63;
         constexpr size_t UNIQUE_ID_HEX_LENGTH = 8;

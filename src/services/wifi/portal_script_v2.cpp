@@ -17,9 +17,11 @@ const char APP_JS_V2[] = R"JS((function () {
     firmware: "Firmware update",
     "configuration-pop-up": "Pop-up behavior",
     "configuration-inputs": "Inputs and remote",
-    "configuration-safety": "Safety and faults",
-    "configuration-power": "Power and bench mode",
+    "configuration-safety": "Safety",
+    "configuration-power": "Power",
     "configuration-calibration": "Calibration",
+    "calibration-battery-voltage": "Battery voltage calibration",
+    "calibration-motor-current": "Motor current calibration",
     "configuration-wifi": "Wi-Fi"
   };
 
@@ -64,22 +66,50 @@ const char APP_JS_V2[] = R"JS((function () {
     return (days ? days + "d " : "") + (hours ? hours + "h " : "") + minutes + "m";
   }
 
+  function preciseDuration(seconds) {
+    seconds = Number(seconds || 0);
+    var days = Math.floor(seconds / 86400);
+    var hours = Math.floor((seconds % 86400) / 3600);
+    var minutes = Math.floor((seconds % 3600) / 60);
+    var remainder = Math.floor(seconds % 60);
+    return [days && days + "d", hours && hours + "h", minutes && minutes + "min", remainder && remainder + "s"].filter(Boolean).join(" ") || "0s";
+  }
+
   function showError(error) {
     if (notice) {
       notice.hidden = false;
       notice.textContent = error.name === "AbortError" ? "Controller request timed out." : "Could not load controller data: " + error.message;
     }
-    if (content) content.innerHTML = panel("Connection unavailable", '<div class="empty">Reload this page after reconnecting to the controller Wi-Fi.</div>');
+    if (content) content.innerHTML = '<section class="offline-state" aria-labelledby="offline-title"><span class="offline-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.5a11 11 0 0 1 14 0M8.5 12a6 6 0 0 1 7 0M12 16h.01M3 3l18 18"/></svg></span><span class="offline-copy"><strong id="offline-title">Controller unavailable</strong><small>Reconnect to the controller Wi-Fi, then reload this page.</small></span></section>';
   }
 
   function renderStatistics(stats) {
-    return panel("Lifetime", '<div class="metric-grid">' + metric("Boot count", number(stats.boot_count)) + metric("Total runtime", duration(stats.total_runtime_s)) + '</div>') +
-      panel("Pop-up movement", '<div class="metric-grid">' + metric("RH cycles", number(stats.rh_cycles)) + metric("LH cycles", number(stats.lh_cycles)) +
-      metric("RH movement", duration(stats.rh_move_time_ms / 1000)) + metric("LH movement", duration(stats.lh_move_time_ms / 1000)) +
-      metric("RH errors", number(stats.rh_errors)) + metric("LH errors", number(stats.lh_errors)) + '</div>') +
-      panel("Inputs", '<div class="metric-grid">' + metric("RH button", number(stats.rh_button_presses)) + metric("LH button", number(stats.lh_button_presses)) +
-      metric("Both button", number(stats.bh_button_presses)) + metric("Toggle button", number(stats.toggle_button_presses)) + metric("Remote 1", number(stats.remote_1_presses)) +
-      metric("Remote 2", number(stats.remote_2_presses)) + metric("Remote 3", number(stats.remote_3_presses)) + metric("Remote 4", number(stats.remote_4_presses)) + '</div>');
+    var icons = {
+      lifetime: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+      boot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9M6.5 5.7a9 9 0 1 0 11 0"/></svg>',
+      runtime: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6m-3 0v3m6.4 2.5 1.5-1.5M12 10v4l2.5 1.5"/><circle cx="12" cy="14" r="8"/></svg>',
+      movement: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg>',
+      inputs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>'
+    };
+    function title(id, icon, label) { return '<h2 class="statistics-title" id="' + id + '">' + icon + label + '</h2>'; }
+    function runtimeParts(seconds) {
+      var minutes = Math.floor(Math.max(0, Number(seconds) || 0) / 60), hours = Math.floor(minutes / 60), mins = minutes % 60;
+      return '<span>' + number(hours) + '<small>h</small></span> <span>' + number(mins) + '<small>m</small></span>';
+    }
+    function counter(label, value) { return '<div class="statistics-counter"><dt>' + label + '</dt><dd' + (Number(value) === 0 ? ' class="zero"' : '') + '>' + number(value) + '</dd></div>'; }
+    function movementCell(value, isError) { return '<td' + (isError && Number(value) > 0 ? ' class="error-active"' : '') + '>' + escapeHtml(value) + '</td>'; }
+    var lifetime = '<section class="panel statistics-panel" aria-labelledby="statistics-lifetime">' + title("statistics-lifetime", icons.lifetime, "Lifetime") +
+      '<dl class="statistics-lifetime"><div class="statistics-metric"><dt><span class="statistics-metric-icon">' + icons.boot + '</span>Boot count</dt><dd>' + number(stats.boot_count) + '</dd></div>' +
+      '<div class="statistics-metric"><dt><span class="statistics-metric-icon">' + icons.runtime + '</span>Total runtime</dt><dd>' + runtimeParts(stats.total_runtime_s) + '</dd></div></dl></section>';
+    var movement = '<section class="panel statistics-panel" aria-labelledby="statistics-movement">' + title("statistics-movement", icons.movement, "Pop-up movement") +
+      '<table class="statistics-movement"><thead><tr><th scope="col">Statistic</th><th scope="col">RH pop-up</th><th scope="col">LH pop-up</th></tr></thead><tbody>' +
+      '<tr><th scope="row">Cycles</th>' + movementCell(number(stats.rh_cycles)) + movementCell(number(stats.lh_cycles)) + '</tr>' +
+      '<tr><th scope="row">Movement time</th>' + movementCell(duration(stats.rh_move_time_ms / 1000)) + movementCell(duration(stats.lh_move_time_ms / 1000)) + '</tr>' +
+      '<tr><th scope="row">Lifetime errors</th>' + movementCell(number(stats.rh_errors), true) + movementCell(number(stats.lh_errors), true) + '</tr></tbody></table></section>';
+    var inputs = '<section class="panel statistics-panel" aria-labelledby="statistics-inputs">' + title("statistics-inputs", icons.inputs, "Inputs") + '<div class="statistics-input-groups"><dl>' +
+      counter("RH button", stats.rh_button_presses) + counter("LH button", stats.lh_button_presses) + counter("Both button", stats.bh_button_presses) + counter("Toggle button", stats.toggle_button_presses) +
+      '</dl><dl>' + counter("Remote 1", stats.remote_1_presses) + counter("Remote 2", stats.remote_2_presses) + counter("Remote 3", stats.remote_3_presses) + counter("Remote 4", stats.remote_4_presses) + '</dl></div></section>';
+    return '<div class="statistics-page">' + lifetime + movement + inputs + '</div>';
   }
 
   function renderManufacturing(data) {
@@ -163,12 +193,21 @@ const char APP_JS_V2[] = R"JS((function () {
   }
 
   function renderConfiguration() {
-    var areas = [["pop-up", "\u25d0", "Pop-up behavior", "Sleepy-eye behavior and position"], ["inputs", "\u21c4", "Inputs and remote", "Remote mappings and headlight behavior"],
-      ["safety", "!", "Safety and faults", "Stall protection and fault reporting"], ["power", "\u23fb", "Power and bench mode", "Power-off timing and forced bench mode"],
-      ["calibration", "\u223f", "Calibration", "Battery and movement calibration"], ["wifi", "\u25c9", "Wi-Fi", "Identity and radio status"]];
-    return panel("Configuration areas", '<div class="config-grid">' + areas.map(function (area) {
-      return '<a class="config-card" href="/configuration-' + area[0] + '"><span class="config-icon">' + area[1] + '</span><span><strong>' + area[2] + '</strong><small>' + area[3] + '</small></span></a>';
-    }).join("") + '</div>');
+    var icons = {
+      "pop-up": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path class="config-icon-fill" d="M12 4a8 8 0 0 0 0 16Z"/></svg>',
+      inputs: '<svg viewBox="0 0 24 24"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg>',
+      safety: '<svg viewBox="0 0 24 24"><path d="M12 4v10" stroke-width="3.5"/><circle class="config-icon-fill" cx="12" cy="19" r="1.7"/></svg>',
+      power: '<svg viewBox="0 0 24 24"><path d="M12 3v9M7 6a8 8 0 1 0 10 0"/></svg>',
+      calibration: '<svg viewBox="0 0 24 24"><path d="M3 11c0-6 7-6 9 1s9 7 9 1" stroke-width="3"/></svg>',
+      wifi: '<svg viewBox="0 0 24 24"><path d="M5 10.5a12 12 0 0 1 14 0M8 13.5a7.5 7.5 0 0 1 8 0M10.8 16.4a3.3 3.3 0 0 1 2.4 0"/><circle class="config-icon-fill" cx="12" cy="19" r="1"/></svg>'
+    };
+    var chevron = '<svg class="config-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
+    var areas = [["pop-up", "Pop-up behavior", "Sleepy-eyes behavior and position"], ["inputs", "Inputs and remote", "Remote mappings and headlight behavior"],
+      ["safety", "Safety", "Movement protections and safety overrides"], ["power", "Power", "Controller and remote sleep timing"],
+      ["calibration", "Calibration", "Battery and current readout calibrations"], ["wifi", "Wi-Fi", "Identity and radio status"]];
+    return '<nav class="config-nav-list" aria-label="Configuration areas">' + areas.map(function (area) {
+      return '<a class="config-nav-item" href="/configuration-' + area[0] + '"><span class="config-icon-tile" aria-hidden="true">' + icons[area[0]] + '</span><span class="config-item-copy"><strong>' + area[1] + '</strong><small>' + area[2] + '</small></span>' + chevron + '</a>';
+    }).join("") + '</nav>';
   }
 
   function checkbox(name, label, checked) {
@@ -188,7 +227,7 @@ const char APP_JS_V2[] = R"JS((function () {
   function remoteConfiguration(data) {
     var actions = data.remote_actions || [1, 2, 3, 4];
     var keys = "ABCD".split("").map(function (letter, index) { return '<span class="remote-key remote-key-' + (index + 1) + '" data-remote-key="' + (index + 1) + '">' + letter + '</span>'; }).join("");
-    return '<div class="remote-layout"><div class="remote-preview" aria-label="Four-button remote control"><div class="remote-signal" id="remote-signal" aria-label="Signal received">)))</div><div class="remote-body">' + keys + '<div class="remote-id">REMOTE ID<br><strong id="remote-id">Checking...</strong></div></div><div class="remote-state" id="remote-state">Checking receiver...</div><button class="button" id="pair-remote" type="button" disabled>Pair remote</button></div><div class="remote-mappings"><h3>Button assignments</h3>' + actions.map(function (action, index) { return remoteActionSelect(index, action); }).join("") + '</div></div>' + checkbox("headlights", "Allow remote inputs with headlights", data.remote_headlights) +
+    return '<div class="remote-layout"><div class="remote-preview" aria-label="Four-button remote control"><div class="remote-signal" id="remote-signal" aria-label="Signal received">)))</div><div class="remote-body">' + keys + '<div class="remote-id">REMOTE ID<br><strong id="remote-id">Checking...</strong></div></div><div class="remote-state" id="remote-state">Checking receiver...</div><button class="button" id="pair-remote" type="button" disabled>Pair remote</button></div><div class="remote-mappings"><h3>Button assignments</h3>' + actions.map(function (action, index) { return remoteActionSelect(index, action); }).join("") + '</div></div>' +
       '<dialog id="pair-confirm"><h2>Pair a new remote?</h2><p>Mapping a new remote will clear the old remote mapping. Continue?</p><div class="dialog-actions"><button class="button ghost" data-pair-cancel type="button">Cancel</button><button class="button primary" data-pair-next type="button">Next</button></div></dialog>' +
       '<dialog id="pair-progress"><h2>Pairing remote</h2><p>Aim the remote at the controller and start holding any of its 4 buttons.</p><div class="pair-countdown"><strong id="pair-seconds">15</strong><span>seconds remaining</span></div></dialog>' +
       '<dialog id="pair-timeout"><h2>Pairing timed out</h2><p>No remote was found.</p><div class="dialog-actions"><button class="button primary" data-pair-ok type="button">OK</button></div></dialog>';
@@ -218,9 +257,8 @@ const char APP_JS_V2[] = R"JS((function () {
   }
 
   function popUpConfiguration(data) {
-    var warning = '<div class="safety-setting">' + checkbox("headlights", "Allow sleepy-eye with headlights on", data.sleepy_headlights) + '<small>Warning - this is unsafe as it overrides the light-switch stalk inputs.</small></div>';
-    var basics = warning + checkbox("override_enabled", "Use fixed sleepy-eye position", data.sleepy_override_enabled) + positionSelector(data.sleepy_override_position, !data.sleepy_override_enabled);
-    var advanced = '<section class="advanced-panel"><button class="advanced-heading" id="advanced-toggle" type="button" aria-expanded="false" aria-controls="advanced-body"><span>Advanced</span><b>⌄</b></button>' +
+    var basics = checkbox("override_enabled", "Use fixed sleepy-eye position", data.sleepy_override_enabled) + positionSelector(data.sleepy_override_position, !data.sleepy_override_enabled);
+    var advanced = '<section class="advanced-panel"><button class="advanced-heading" id="advanced-toggle" type="button" aria-expanded="false" aria-controls="advanced-body"><svg class="advanced-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span>Advanced</span><svg class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
       '<div class="advanced-body" id="advanced-body" hidden>' +
       input("head_delay_ms", "Stable HEAD delay (100-5000 ms)", data.light_switch_head_delay_ms, "number", 100, 5000, 1) +
       input("off_delay_ms", "Stable OFF delay (100-5000 ms)", data.light_switch_off_delay_ms, "number", 100, 5000, 1) +
@@ -229,7 +267,20 @@ const char APP_JS_V2[] = R"JS((function () {
       '<div class="advanced-section timing-section"><h3>Pop-up timing table</h3><div class="timing-grid">' + popUpTimingTable("RH pop-up", data.rh_timing) + popUpTimingTable("LH pop-up", data.lh_timing) + '</div>' +
       '<figure class="timing-chart"><div class="chart-header"><strong>Time to go down vs. voltage</strong><span><i class="chart-dot rh"></i>RH pop-up <i class="chart-dot lh"></i>LH pop-up</span></div><svg id="timing-chart" viewBox="0 0 680 260" role="img" aria-label="Pop-up lowering time by battery voltage"></svg></figure><small class="read-only-note">Stored calibration data · Read-only</small></div></div></section>' +
       '<dialog id="advanced-warning"><h2>Advanced settings</h2><p>This section is not intended for regular users. Contact <a href="mailto:sheep.celica@gmail.com">sheep.celica@gmail.com</a> before changing these settings.</p><div class="dialog-actions"><button class="button ghost" data-advanced-cancel type="button">Cancel</button><button class="button primary" data-advanced-confirm type="button">Continue</button></div></dialog>';
-    return '<form id="configuration-form" class="demo-config-form popup-config-form" data-action="sleepy"><section class="panel popup-main-panel" aria-label="Pop-up behavior settings">' + basics + '</section>' + advanced + '<button class="button primary wide" type="submit">Save configuration</button></form>' + confirmationDialog("sleepy-warning", "Safety warning", "This disables a safety restriction and could result in an unexpected loss of visibility at night. Only continue if you understand the risk.", "Continue");
+    return '<form id="configuration-form" class="demo-config-form popup-config-form" data-action="sleepy"><section class="panel popup-main-panel" aria-label="Pop-up behavior settings">' + basics + '</section>' + advanced + '<button class="button primary wide" type="submit">Save configuration</button></form>';
+  }
+
+  function safetyConfiguration(data) {
+    var warningIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.2 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg>';
+    var settings = '<section class="panel safety-main-panel" aria-label="Headlight safety and pop-up timeout">' +
+      '<div class="safety-row"><div><label class="safety-title" for="sleepy-headlights">Allow sleepy-eyes with headlights on</label><p class="safety-warning">' + warningIcon + '<span>Warning - this is unsafe as it overrides the light-switch stalk inputs.</span></p></div><input class="safety-switch" id="sleepy-headlights" name="sleepy_headlights" type="checkbox"' + (data.sleepy_headlights ? ' checked' : '') + '></div>' +
+      '<div class="safety-row"><div><label class="safety-title" for="remote-headlights">Remote inputs with headlights on</label><p class="safety-warning">' + warningIcon + '<span>Warning - remote signals could unexpectedly control the pop-ups while you are driving.</span></p></div><input class="safety-switch" id="remote-headlights" name="remote_headlights" type="checkbox"' + (data.remote_headlights ? ' checked' : '') + '></div>' +
+      '<div class="safety-row timeout-row"><div><label class="safety-title" for="pop-up-timeout">Pop-up timeout</label><p class="safety-description">Stops motor operation if the target position is not reached in time.</p></div><div class="timeout-field"><div class="inline-field"><input id="pop-up-timeout" name="timeout_ms" type="number" min="1000" max="5000" step="1" value="' + escapeHtml(data.pop_up_timeout_ms) + '" required><span>ms</span></div></div></div></section>';
+    var stall = '<section class="panel stall-panel"><header class="stall-heading"><div><label class="stall-title" for="stall-enabled">Motor stall protection</label><p class="safety-description">Stops motor operation when excessive current persists.</p></div><input class="safety-switch" id="stall-enabled" name="stall_enabled" type="checkbox"' + (data.stall_enabled ? ' checked' : '') + (data.stall_supported ? '' : ' disabled') + '></header>' +
+      '<button class="advanced-heading stall-expand" id="stall-expand" type="button" aria-expanded="false" aria-controls="stall-fields"><svg class="advanced-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span>Stall protection settings</span><svg class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
+      '<fieldset class="stall-fields" id="stall-fields" hidden' + (data.stall_enabled && data.stall_supported ? '' : ' disabled') + '><label class="stall-parameter"><span><b>Current threshold</b><small>Motor current above which a stall may be detected.</small></span><span class="inline-field"><input name="current_a" type="number" min="0.1" step="0.1" value="' + escapeHtml(data.stall_current_a) + '" required><span>A</span></span></label><label class="stall-parameter"><span><b>Trip duration</b><small>Time the current must exceed the threshold.</small></span><span class="inline-field"><input name="duration_ms" type="number" min="1" step="1" value="' + escapeHtml(data.stall_duration_ms) + '" required><span>ms</span></span></label><label class="stall-parameter"><span><b>Startup blanking</b><small>Ignores stall detection during the initial motor startup.</small></span><span class="inline-field"><input name="blanking_ms" type="number" min="0" step="1" value="' + escapeHtml(data.stall_blanking_ms) + '" required><span>ms</span></span></label></fieldset></section>';
+    var dialogs = confirmationDialog("sleepy-safety-warning", "Safety warning", "This disables a safety restriction and could result in an unexpected loss of visibility at night. Only continue if you understand the risk.", "Continue") + confirmationDialog("remote-safety-warning", "Safety warning", "Allowing remote commands with headlights on could cause unintended headlight movement and loss of visibility. Only continue if you understand the risk.", "Continue") + confirmationDialog("stall-disable-warning", "Safety warning", "Disabling motor stall protection removes the current-based protection against a blocked motor. The pop-up timeout remains active.", "Continue") + '<dialog id="stall-settings-warning"><h2>Stall protection settings</h2><p>Do not change the stall related settings without contacting me first at <a href="mailto:sheep.celica@gmail.com">sheep.celica@gmail.com</a>. Raising the current above 5 A may cause the protection to stop working.</p><div class="dialog-actions"><button class="button ghost" data-stall-cancel type="button">Cancel</button><button class="button primary" data-stall-confirm type="button">Continue</button></div></dialog>';
+    return '<form id="configuration-form" class="demo-config-form safety-config-form" data-action="safety">' + settings + stall + '<button class="button primary wide" type="submit">Save configuration</button></form>' + dialogs;
   }
 
   function wifiConfiguration(data) {
@@ -244,14 +295,176 @@ const char APP_JS_V2[] = R"JS((function () {
     return '<form id="configuration-form" class="demo-config-form wifi-config-form" data-action="wifi"><section class="panel wifi-main-panel" aria-label="Wi-Fi settings">' + body + '</section><button class="button primary wide" type="submit">Save configuration</button></form>' + confirmationDialog("wifi-warning", "Disable Wi-Fi portal?", "After the controller restarts, the portal can only be restored through the wired service connection or by erasing the controller settings.", "Disable Wi-Fi");
   }
 
+  function powerConfiguration(data) {
+    var total = Math.max(0, Number(data.idle_timeout_s) || 0);
+    var days = Math.floor(total / 86400);
+    var hours = Math.floor((total % 86400) / 3600);
+    var seconds = total % 3600;
+    var mode = data.remote_sleep_mode || "wor";
+    var dutyOptions = ["12.50%", "6.25%", "3.125%", "1.563%", "0.781%", "0.391%", "0.195%"].map(function (label, index) {
+      return '<option value="' + index + '"' + (Number(data.remote_sleep_rx_time) === index ? ' selected' : '') + '>' + label + '</option>';
+    }).join("");
+    var remote = data.remote_sleep_supported ?
+      '<section class="panel remote-sleep-panel" aria-labelledby="remote-sleep-title"><header class="power-section-head"><h2 id="remote-sleep-title">Remote sleep mode</h2></header>' +
+      '<div class="power-block remote-choices"><div class="choices" role="radiogroup" aria-labelledby="remote-sleep-title">' +
+      '<label class="choice"><input type="radio" name="remote_receiver_mode" value="continuous"' + (mode === "continuous" ? ' checked' : '') + '><span><b>Continuous listening</b><small>Best availability for short remote transmissions.</small><small class="mode-warning">Higher power draw.</small></span></label>' +
+      '<label class="choice"><input type="radio" name="remote_receiver_mode" value="wor"' + (mode === "wor" ? ' checked' : '') + '><span><b>Wake on radio</b><small>Periodically listens to reduce power consumption.</small></span></label></div></div>' +
+      '<div class="power-block" id="wor-settings"><div class="power-parameter"><div><label class="power-setting-title" for="remote-poll">Polling interval</label><p class="power-description">Time between radio wake-up events.</p></div><div class="inline-field"><input id="remote-poll" name="remote_poll_interval_ms" type="number" min="25" max="1800" step="1" value="' + Number(data.remote_sleep_poll_interval_ms) + '" required><span>ms</span></div></div>' +
+      '<div class="power-parameter"><div><label class="power-setting-title" for="remote-duty">Receive duty cycle</label><p class="power-description">Nominal maximum receive time per polling cycle.</p></div><select id="remote-duty" name="remote_rx_time">' + dutyOptions + '</select></div>' +
+      '<div class="power-parameter"><div><label class="power-setting-title" for="remote-calibration">Radio calibration</label><p class="power-description">More frequent calibration improves consistency but uses more power.</p></div><select id="remote-calibration" name="remote_calibration"><option value="every_fourth"' + (data.remote_sleep_calibration === "every_fourth" ? ' selected' : '') + '>Every fourth wake</option><option value="every_wake"' + (data.remote_sleep_calibration === "every_wake" ? ' selected' : '') + '>Every wake</option></select></div>' +
+      '<p class="power-note">Short remote transmissions may be missed in Wake on radio mode. Hold the remote button until the controller wakes.</p></div>' +
+      '<div class="power-block"><div class="toggle-setting">' + checkbox("two_stage_remote_sleep", "Use two-stage remote sleep", data.two_stage_remote_sleep_enabled) + '<p class="power-description">Starts with a longer-range profile, then changes to the long-term profile.</p></div>' +
+      '<div id="two-stage-settings"><div class="power-parameter"><div><label class="power-setting-title" for="remote-duration">Initial-stage duration</label><p class="power-description">Time before switching to the long-term profile.</p></div><div class="inline-field"><input id="remote-duration" name="remote_initial_duration_s" type="number" min="60" max="2592000" step="1" value="' + Number(data.remote_sleep_initial_duration_s) + '" required><span>s</span></div></div>' +
+      '<div class="power-parameter"><div><label class="power-setting-title" for="remote-evaluation">Wake qualification window</label><p class="power-description">Time allowed for a paired frame or physical input after waking.</p></div><div class="inline-field"><input id="remote-evaluation" name="remote_wake_evaluation_s" type="number" min="1" max="300" step="1" value="' + Number(data.remote_wake_evaluation_s) + '" required><span>s</span></div></div></div>' +
+      '<div class="power-parameter"><div><label class="power-setting-title" for="initial-threshold">Initial carrier threshold</label><p class="power-description">Lower values provide longer wake range.</p></div><div class="inline-field"><input id="initial-threshold" name="remote_initial_threshold_dbm" type="number" min="-74" max="-54" step="1" value="' + Number(data.remote_sleep_initial_threshold_dbm) + '" required><span>dBm</span></div></div>' +
+      '<div class="power-parameter"><div><label class="power-setting-title" for="long-threshold">Long-term carrier threshold</label><p class="power-description">Higher values reduce distant and unwanted wakes.</p></div><div class="inline-field"><input id="long-threshold" name="remote_long_threshold_dbm" type="number" min="-74" max="-54" step="1" value="' + Number(data.remote_sleep_long_threshold_dbm) + '" required><span>dBm</span></div></div></div>' +
+      '<div class="power-block remote-status"><strong>Current state</strong><dl><div><dt>Stage</dt><dd>' + escapeHtml(data.remote_sleep_stage) + '</dd></div><div><dt>Initial stage remaining</dt><dd>' + preciseDuration(data.remote_sleep_remaining_s) + '</dd></div><div><dt>Unqualified wakes</dt><dd>' + number(data.remote_sleep_unqualified_wakes) + '</dd></div><div><dt>Wake evaluation</dt><dd>' + (data.remote_wake_evaluation_active ? "Active" : "Inactive") + '</dd></div></dl></div></section>' : '';
+    return '<form id="configuration-form" class="demo-config-form power-config-form" data-action="power">' +
+      '<section class="panel power-main-panel" aria-labelledby="controller-sleep-title"><header class="power-section-head"><h2 id="controller-sleep-title">Controller sleep mode</h2></header>' +
+      '<div class="power-block"><strong class="power-setting-title" id="sleep-delay-label">Enter sleep after</strong><p class="power-description">Time of inactivity before the controller enters sleep mode.</p>' +
+      '<div class="duration-grid" role="group" aria-labelledby="sleep-delay-label">' +
+      '<label class="number-box"><span>Days</span><input name="sleep_days" type="number" min="0" step="1" value="' + days + '" required></label>' +
+      '<label class="number-box"><span>Hours</span><input name="sleep_hours" type="number" min="0" step="1" value="' + hours + '" required></label>' +
+      '<label class="number-box"><span>Seconds</span><input name="sleep_seconds" type="number" min="0" step="1" value="' + seconds + '" required></label></div>' +
+      '<input name="idle_timeout_s" type="hidden" value="' + total + '"><div class="power-summary"><span>Total sleep delay</span><strong id="sleep-total"></strong></div></div></section>' +
+      remote + '<button class="button primary wide" type="submit">Save configuration</button></form>';
+  }
+
   function renderConfigurationPage(data) {
     if (page === "configuration-pop-up") return popUpConfiguration(data);
     if (page === "configuration-inputs") return configurationForm("remote", remoteConfiguration(data));
-    if (page === "configuration-safety") return configurationForm("safety", checkbox("illumination_reporting", "Report illumination faults", data.illumination_reporting) + checkbox("stall_enabled", "Motor stall protection", data.stall_enabled) + input("current_a", "Stall current (A)", data.stall_current_a, "number", 0.5, 20, 0.1) + input("duration_ms", "Qualification time (ms)", data.stall_duration_ms, "number", 1, 2500, 1) + input("blanking_ms", "Startup blanking (ms)", data.stall_blanking_ms, "number", 0, 2500, 1), data.stall_supported ? "Changes apply to both motors." : "Stall configuration is not supported on this board.");
-    if (page === "configuration-power") return configurationForm("power", input("idle_timeout_s", "Idle sleep/power-off timeout (seconds)", data.idle_timeout_s, "number", 0, 4294967295, 1) + checkbox("forced_bench", "Force bench mode after reboot", data.forced_bench_enabled), "Forced bench-mode changes take effect after reboot.");
-    if (page === "configuration-calibration") return configurationForm("calibration", input("battery_a", "Battery calibration scale", data.battery_a, "number", undefined, undefined, 0.000001) + input("battery_b", "Battery calibration offset (V)", data.battery_b, "number", undefined, undefined, 0.000001), "Motor-current and timing calibration workflows will be added separately because they require guided measurements.");
+    if (page === "configuration-safety") return safetyConfiguration(data);
+    if (page === "configuration-power") return powerConfiguration(data);
+    if (page === "configuration-calibration") return calibrationConfiguration(data);
     if (page === "configuration-wifi") return wifiConfiguration(data);
     return "";
+  }
+
+  function calibrationConfiguration(data) {
+    var batteryIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4M7 12h4m-2-2v4m5-2h3"/></svg>';
+    var currentIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-8l1-8Z"/></svg>';
+    function fixed(value) { return Number(value || 0).toFixed(6); }
+    function procedure(path, icon, title, description) {
+      return '<a class="calibration-procedure" href="' + path + '"><span class="config-icon-tile">' + icon + '</span>' +
+        '<span class="config-item-copy"><strong>' + title + '</strong><small>' + description + '</small></span>' +
+        '<svg class="config-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>';
+    }
+    var procedures = data.manufacturing_access ? '<section class="calibration-section" aria-labelledby="calibration-procedures-title">' +
+      '<h2 id="calibration-procedures-title">Calibration procedures</h2><nav class="calibration-procedures" aria-label="Calibration procedures">' +
+      procedure("/calibration/battery-voltage", batteryIcon, "Battery voltage calibration", "Calibrate the battery voltage measurement") +
+      procedure("/calibration/motor-current", currentIcon, "Motor current calibration", "Calibrate RH and LH motor current measurements") +
+      '</nav></section>' : '';
+    return '<div class="calibration-page"><section class="calibration-voltage" aria-label="Battery voltage"><span class="config-icon-tile">' + batteryIcon +
+      '</span><span class="calibration-voltage-label">Battery voltage</span><output>' + Number(data.battery_voltage_v || 0).toFixed(2) +
+      '<small>V</small></output></section><section class="calibration-section" aria-labelledby="calibration-constants-title">' +
+      '<h2 id="calibration-constants-title">Calibration constants</h2><div class="calibration-table-wrap"><table><thead><tr><th scope="col">Channel</th>' +
+      '<th scope="col">A / Scale</th><th scope="col">B / Offset</th></tr></thead><tbody><tr><th scope="row">Battery voltage</th><td>' + fixed(data.battery_a) +
+      '</td><td>' + fixed(data.battery_b) + '</td></tr><tr><th scope="row">RH pop-up</th><td>' + fixed(data.rh_current_scale) + '</td><td>' +
+      fixed(data.rh_current_offset_a) + '</td></tr><tr><th scope="row">LH pop-up</th><td>' + fixed(data.lh_current_scale) + '</td><td>' +
+      fixed(data.lh_current_offset_a) + '</td></tr></tbody></table></div></section>' + procedures + '</div>';
+  }
+
+  function renderBatteryVoltageCalibration(data) {
+    var batteryIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4M7 12h4m-2-2v4m5-2h3"/></svg>';
+    return '<div class="battery-cal-page"><section class="calibration-voltage" aria-label="Controller battery voltage"><span class="config-icon-tile">' + batteryIcon +
+      '</span><span class="calibration-voltage-label">Controller voltage</span><output id="battery-cal-voltage">' + Number(data.voltage_v).toFixed(2) + '<small>V</small></output></section>' +
+      '<section class="battery-cal-section" aria-labelledby="battery-measurements-title"><div class="battery-cal-heading"><h2 id="battery-measurements-title">Measurements</h2><small id="battery-cal-count">0 measurements</small></div>' +
+      '<div class="battery-cal-table-wrap"><table><thead><tr><th scope="col">#</th><th scope="col">DMM (V)</th><th scope="col">Controller (V)</th><th scope="col">Difference (V)</th><th scope="col" aria-label="Remove measurement"></th></tr></thead><tbody id="battery-cal-measurements"></tbody></table></div>' +
+      '<form id="battery-cal-add" class="battery-cal-add"><div><label class="battery-cal-label" for="battery-cal-reference">Measured voltage (DMM)</label><div class="battery-cal-number"><input id="battery-cal-reference" type="number" inputmode="decimal" min="0" step="any" placeholder="0.000" required><span>V</span></div></div>' +
+      '<button id="battery-cal-capture" class="button" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add measurement</button></form>' +
+      '<p class="battery-cal-note">Enter the DMM reading at a stable voltage, then capture the controller reading.</p><p id="battery-cal-capture-notice" class="battery-cal-notice" role="status" hidden></p></section>' +
+      '<section class="battery-cal-section battery-cal-panel" aria-labelledby="battery-constants-title"><h2 id="battery-constants-title">Calibration constants</h2><div class="battery-cal-constants">' +
+      '<div><label class="battery-cal-label" for="battery-cal-a">A · Scale</label><div class="battery-cal-number"><input id="battery-cal-a" type="number" inputmode="decimal" step="any" value="' + Number(data.battery_a).toFixed(6) + '" required></div></div>' +
+      '<div><label class="battery-cal-label" for="battery-cal-b">B · Offset</label><div class="battery-cal-number"><input id="battery-cal-b" type="number" inputmode="decimal" step="any" value="' + Number(data.battery_b).toFixed(6) + '" required><span>V</span></div></div></div>' +
+      '<p id="battery-cal-fit" class="battery-cal-note battery-cal-fit" role="status">Add measurements at two or more different voltages to calculate A and B.</p><p class="battery-cal-formula">Corrected voltage = A × uncorrected voltage + B</p></section>' +
+      '<button class="button primary wide battery-cal-save" id="battery-cal-save" type="button">Save calibration</button><p class="battery-cal-notice" id="battery-cal-save-notice" role="status" hidden></p></div>';
+  }
+
+  function bindBatteryVoltageCalibration(initial) {
+    var samples = [];
+    var active = { a: Number(initial.battery_a), b: Number(initial.battery_b) };
+    var latest = initial;
+    var initialText = "Add measurements at two or more different voltages to calculate A and B.";
+    function byId(id) { return document.getElementById(id); }
+    function notice(id, message, error) { var element = byId(id); element.textContent = message; element.classList.toggle("error", !!error); element.hidden = !message; }
+    function fit(message, type) { var element = byId("battery-cal-fit"); element.textContent = message; element.className = "battery-cal-note battery-cal-fit" + (type ? " " + type : ""); }
+    function signed(value) { return (value > 0 ? "+" : "") + (Math.abs(value) < 0.0005 ? 0 : value).toFixed(3); }
+    function updateVoltage(data) { latest = data; var output = byId("battery-cal-voltage"); if (output) output.firstChild.nodeValue = Number(data.voltage_v).toFixed(2); }
+    function renderSamples() {
+      var body = byId("battery-cal-measurements"); body.replaceChildren();
+      byId("battery-cal-count").textContent = samples.length + " measurement" + (samples.length === 1 ? "" : "s");
+      if (!samples.length) { var emptyRow = document.createElement("tr"), emptyCell = document.createElement("td"); emptyRow.className = "battery-cal-empty"; emptyCell.colSpan = 5; emptyCell.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M10 9v11"/></svg>No measurements yet'; emptyRow.appendChild(emptyCell); body.appendChild(emptyRow); return; }
+      samples.forEach(function (sample, index) {
+        var tr = document.createElement("tr");
+        [index + 1, sample.reference.toFixed(3), sample.measured.toFixed(3), signed(sample.reference - sample.measured)].forEach(function (value, column) { var td = document.createElement("td"); td.textContent = value; if (column === 3) td.className = "battery-cal-difference"; tr.appendChild(td); });
+        var action = document.createElement("td"), remove = document.createElement("button"); remove.type = "button"; remove.className = "battery-cal-remove"; remove.setAttribute("aria-label", "Remove measurement " + (index + 1)); remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
+        remove.addEventListener("click", function () { samples.splice(index, 1); renderSamples(); recalculate(); notice("battery-cal-save-notice", ""); }); action.appendChild(remove); tr.appendChild(action); body.appendChild(tr);
+      });
+    }
+    function recalculate() {
+      if (samples.length < 2) { fit(initialText + " Existing values retained."); return; }
+      var meanX = samples.reduce(function (sum, point) { return sum + point.raw; }, 0) / samples.length;
+      var meanY = samples.reduce(function (sum, point) { return sum + point.reference; }, 0) / samples.length;
+      var xx = 0, xy = 0;
+      samples.forEach(function (point) { xx += Math.pow(point.raw - meanX, 2); xy += (point.raw - meanX) * (point.reference - meanY); });
+      if (xx < 1e-12) { fit("Use different measurement voltages to calculate both constants. Existing values retained.", "warn"); return; }
+      var a = xy / xx, b = meanY - a * meanX;
+      if (!Number.isFinite(a) || a <= 0 || !Number.isFinite(b)) { fit("Unable to calculate a valid positive scale. Check the measurements. Existing values retained.", "warn"); return; }
+      byId("battery-cal-a").value = a.toFixed(6); byId("battery-cal-b").value = b.toFixed(6);
+      fit("Calculated from " + samples.length + " measurements. Values can also be edited manually.", "good");
+    }
+    byId("battery-cal-add").addEventListener("submit", function (event) {
+      event.preventDefault(); var reference = byId("battery-cal-reference").valueAsNumber, button = byId("battery-cal-capture");
+      if (!Number.isFinite(reference) || reference < 0) return; button.disabled = true; byId("battery-cal-reference").disabled = true; notice("battery-cal-capture-notice", "");
+      request("/api/calibration/battery-voltage").then(function (data) { updateVoltage(data); samples.push({ reference: reference, raw: Number(data.raw_voltage_v), measured: Number(data.voltage_v) }); renderSamples(); recalculate(); byId("battery-cal-reference").value = ""; notice("battery-cal-save-notice", ""); })
+        .catch(function () { notice("battery-cal-capture-notice", "Could not capture a controller reading. Try again.", true); })
+        .then(function () { button.disabled = false; byId("battery-cal-reference").disabled = false; byId("battery-cal-reference").focus(); });
+    });
+    ["battery-cal-a", "battery-cal-b"].forEach(function (id) { byId(id).addEventListener("input", function () { fit("Manual values. Changing the measurement table will recalculate them when possible."); notice("battery-cal-save-notice", ""); }); });
+    byId("battery-cal-save").addEventListener("click", function () {
+      var a = byId("battery-cal-a").valueAsNumber, b = byId("battery-cal-b").valueAsNumber, button = byId("battery-cal-save");
+      if (!Number.isFinite(a) || a <= 0 || !Number.isFinite(b)) { notice("battery-cal-save-notice", "Enter a positive, finite A and a finite B before saving.", true); return; }
+      button.disabled = true; var body = new URLSearchParams(); body.set("action", "calibration"); body.set("battery_a", String(a)); body.set("battery_b", String(b));
+      fetch("/api/configuration", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); active = { a: a, b: b }; notice("battery-cal-save-notice", "Calibration accepted. The controller is applying the new constants."); window.setTimeout(function () { request("/api/calibration/battery-voltage").then(function (data) { updateVoltage(data); notice("battery-cal-save-notice", "Calibration saved."); }); }, 300); })
+        .catch(function () { notice("battery-cal-save-notice", "Could not save calibration.", true); }).then(function () { button.disabled = false; });
+    });
+    renderSamples();
+    window.setInterval(function () { request("/api/calibration/battery-voltage").then(updateVoltage).catch(function () {}); }, 3000);
+  }
+
+  function renderMotorCurrentCalibration() {
+    function motorCard(side, label) {
+      return '<section class="motor-cal-card" aria-labelledby="motor-cal-' + side + '-title"><h2 id="motor-cal-' + side + '-title">' + label + ' pop-up</h2>' +
+        '<button class="button motor-cal-run" id="motor-cal-' + side + '-run" type="button" data-side="' + side + '">Run test</button>' +
+        '<div class="motor-cal-progress" id="motor-cal-' + side + '-progress" hidden><span></span></div><p class="motor-cal-state" id="motor-cal-' + side + '-state">No test performed</p>' +
+        '<label class="battery-cal-label" for="motor-cal-' + side + '-voltage">Measured voltage (DMM)</label><div class="battery-cal-number"><input id="motor-cal-' + side + '-voltage" type="number" inputmode="decimal" min="0" step="any" placeholder="0.000" disabled><span>V</span></div>' +
+        '<dl class="motor-cal-readings"><div><dt>Controller current</dt><dd><output id="motor-cal-' + side + '-current">-</output> A</dd></div><div><dt>Expected current (V/R)</dt><dd><output id="motor-cal-' + side + '-expected">-</output> A</dd></div><div><dt>Difference</dt><dd><output id="motor-cal-' + side + '-difference">-</output> A</dd></div></dl>' +
+        '<div class="motor-cal-constant"><label class="battery-cal-label" for="motor-cal-' + side + '-scale">Scale</label><div class="battery-cal-number"><input id="motor-cal-' + side + '-scale" type="text" placeholder="-" readonly></div></div></section>';
+    }
+    return '<div class="motor-cal-page"><section class="motor-cal-setup"><h2>Test configuration</h2><div class="motor-cal-setup-grid"><div><label class="battery-cal-label" for="motor-cal-resistance">Expected resistance</label><div class="battery-cal-number"><input id="motor-cal-resistance" type="number" inputmode="decimal" min="0" step="any" value="4" required><span>&Omega;</span></div></div>' +
+      '<div><label class="battery-cal-label" for="motor-cal-duration">Test duration</label><div class="battery-cal-number"><input id="motor-cal-duration" type="number" inputmode="numeric" min="1" max="10000" step="1" value="3000" required><span>ms</span></div></div></div><p class="battery-cal-notice" id="motor-cal-setup-notice" hidden></p></section>' +
+      '<section class="motor-cal-section" aria-labelledby="motor-cal-current-title"><h2 id="motor-cal-current-title">Current calibration</h2><div class="motor-cal-grid">' + motorCard("rh", "RH") + motorCard("lh", "LH") + '</div></section>' +
+      '<button class="button primary wide" id="motor-cal-save" type="button" disabled>Save calibration</button><p class="battery-cal-notice" id="motor-cal-save-notice" hidden></p></div>';
+  }
+
+  function bindMotorCurrentCalibration() {
+    var sides = ["rh", "lh"], captures = { rh: null, lh: null }, calculated = { rh: null, lh: null }, running = false, pollTimer = 0;
+    function byId(id) { return document.getElementById(id); }
+    function notice(id, message, error) { var el = byId(id); el.textContent = message; el.classList.toggle("error", !!error); el.hidden = !message; }
+    function resistance() { var value = byId("motor-cal-resistance").valueAsNumber; return Number.isFinite(value) && value > 0 ? value : null; }
+    function durationMs() { var value = byId("motor-cal-duration").valueAsNumber; return Number.isSafeInteger(value) && value > 0 && value <= 10000 ? value : null; }
+    function state(side, message, kind) { var el = byId("motor-cal-" + side + "-state"); el.textContent = message; el.className = "motor-cal-state" + (kind ? " " + kind : ""); }
+    function refresh() { sides.forEach(function (side) { byId("motor-cal-" + side + "-run").disabled = running; byId("motor-cal-" + side + "-voltage").disabled = running || !captures[side]; }); byId("motor-cal-resistance").disabled = running; byId("motor-cal-duration").disabled = running; byId("motor-cal-save").disabled = running || !sides.every(function (side) { return calculated[side] !== null; }); }
+    function recalculate(side) { var capture = captures[side], voltage = byId("motor-cal-" + side + "-voltage").valueAsNumber, r = resistance(), expected = null, scale = null; if (capture && r !== null && Number.isFinite(voltage) && voltage > 0) { expected = voltage / r; var value = expected / capture.raw; if (Number.isFinite(value) && value > 0 && Number(value.toFixed(6)) > 0) scale = value; } calculated[side] = scale === null ? null : Number(scale.toFixed(6)); byId("motor-cal-" + side + "-current").textContent = capture ? capture.raw.toFixed(3) : "-"; byId("motor-cal-" + side + "-expected").textContent = expected === null ? "-" : expected.toFixed(3); var difference = expected !== null && capture ? expected - capture.raw : null; byId("motor-cal-" + side + "-difference").textContent = difference === null ? "-" : (difference > 0 ? "+" : "") + difference.toFixed(3); byId("motor-cal-" + side + "-scale").value = calculated[side] === null ? "" : calculated[side].toFixed(6); refresh(); }
+    function invalidate(side, message) { captures[side] = null; calculated[side] = null; byId("motor-cal-" + side + "-voltage").value = ""; state(side, message || "No test performed"); recalculate(side); }
+    function finish(side, data) { window.clearTimeout(pollTimer); running = false; byId("motor-cal-" + side + "-progress").hidden = true; if (data.status === "complete" && Number(data.uncorrected_current_a) > 0) { captures[side] = { raw: Number(data.uncorrected_current_a) }; state(side, "Test complete - enter DMM voltage", "good"); recalculate(side); byId("motor-cal-" + side + "-voltage").focus(); } else { state(side, "Test failed: " + (data.reason || "unknown"), "warn"); recalculate(side); } }
+    function poll(side, revision) { request("/api/calibration/motor-current").then(function (data) { if ((data.status === "complete" || data.status === "failed") && Number(data.revision) > revision && data.motor === side) { finish(side, data); return; } pollTimer = window.setTimeout(function () { poll(side, revision); }, 250); }).catch(function () { running = false; byId("motor-cal-" + side + "-progress").hidden = true; state(side, "Connection lost. Check the controller before retrying.", "warn"); refresh(); }); }
+    function run(side) { if (running) return; var r = resistance(), ms = durationMs(); if (r === null || ms === null) { notice("motor-cal-setup-notice", "Enter a positive resistance and a test duration from 1 to 10000 ms.", true); (r === null ? byId("motor-cal-resistance") : byId("motor-cal-duration")).focus(); return; } notice("motor-cal-setup-notice", ""); notice("motor-cal-save-notice", ""); request("/api/calibration/motor-current").then(function (before) { running = true; invalidate(side); refresh(); state(side, "Test running..."); var progress = byId("motor-cal-" + side + "-progress"), bar = progress.firstElementChild; progress.hidden = false; bar.style.transition = "none"; bar.style.width = "0%"; bar.offsetWidth; bar.style.transition = "width " + ms + "ms linear"; bar.style.width = "100%"; var body = new URLSearchParams(); body.set("motor", side); body.set("duration_ms", String(ms)); return fetch("/api/calibration/motor-current/test", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); poll(side, Number(before.revision)); }); }).catch(function () { running = false; byId("motor-cal-" + side + "-progress").hidden = true; state(side, "Could not start test.", "warn"); refresh(); }); }
+    sides.forEach(function (side) { byId("motor-cal-" + side + "-run").addEventListener("click", function () { run(side); }); byId("motor-cal-" + side + "-voltage").addEventListener("input", function () { notice("motor-cal-save-notice", ""); recalculate(side); }); });
+    byId("motor-cal-resistance").addEventListener("input", function () { notice("motor-cal-setup-notice", ""); notice("motor-cal-save-notice", ""); sides.forEach(function (side) { invalidate(side, captures[side] ? "Resistance changed - run test again" : "No test performed"); }); });
+    byId("motor-cal-duration").addEventListener("input", function () { notice("motor-cal-setup-notice", ""); });
+    byId("motor-cal-save").addEventListener("click", function () { if (running || !sides.every(function (side) { return calculated[side] !== null; })) return; var button = byId("motor-cal-save"), body = new URLSearchParams(); body.set("rh_scale", String(calculated.rh)); body.set("lh_scale", String(calculated.lh)); button.disabled = true; fetch("/api/calibration/motor-current/save", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); notice("motor-cal-save-notice", "Calibration accepted. The controller is saving both values."); window.setTimeout(function () { request("/api/calibration/motor-current").then(function (data) { if (Math.abs(Number(data.rh_scale) - calculated.rh) < 0.000001 && Math.abs(Number(data.lh_scale) - calculated.lh) < 0.000001) notice("motor-cal-save-notice", "Calibration saved."); else notice("motor-cal-save-notice", "Could not verify the saved calibration.", true); }); }, 300); }).catch(function () { notice("motor-cal-save-notice", "Could not save calibration.", true); }).then(refresh); });
+    refresh();
   }
 
   function drawTimingChart() {
@@ -280,9 +493,44 @@ const char APP_JS_V2[] = R"JS((function () {
     series.forEach(function (item) { item.points.forEach(function (point) { var circle = add("circle", { cx:x(point.v), cy:y(point.ms), r:5, class:"chart-point "+item.cls }); var title = document.createElementNS(ns, "title"); title.textContent = item.name+": "+point.v.toFixed(1)+" V · "+point.ms+" ms"; circle.appendChild(title); }); });
   }
 
+  function enhanceNumberInputs(form) {
+    Array.prototype.slice.call(form.querySelectorAll('input[type="number"]')).forEach(function (field) {
+      if (field.getAttribute("data-stepper-ready") === "true") return;
+      field.setAttribute("data-stepper-ready", "true");
+      if (field.parentElement.classList.contains("field")) {
+        var wrapper = document.createElement("span");
+        wrapper.className = "number-control";
+        field.parentElement.insertBefore(wrapper, field);
+        wrapper.appendChild(field);
+      }
+      var controls = document.createElement("span");
+      controls.className = "number-stepper";
+      var owningLabel = field.closest("label");
+      var label = owningLabel ? owningLabel.textContent.trim() : field.name;
+      [1, -1].forEach(function (direction) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-label", (direction === 1 ? "Increase " : "Decrease ") + label);
+        button.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+          (direction === 1 ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4") + '"/></svg>';
+        button.addEventListener("click", function () {
+          if (field.disabled) return;
+          if (!Number.isFinite(field.valueAsNumber)) field.value = field.min || "0";
+          else if (direction === 1) field.stepUp();
+          else field.stepDown();
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          field.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        controls.appendChild(button);
+      });
+      field.after(controls);
+    });
+  }
+
   function bindConfigurationForm() {
     var form = document.getElementById("configuration-form");
     if (!form) return;
+    enhanceNumberInputs(form);
     var override = form.querySelector('input[name="override_enabled"]');
     var positions = form.querySelector('.position-selector');
     if (override && positions) override.addEventListener("change", function () { positions.disabled = !override.checked; });
@@ -309,8 +557,59 @@ const char APP_JS_V2[] = R"JS((function () {
       dialog.querySelector("[data-dialog-confirm]").addEventListener("click", function () { dialog.close(); });
       dialog.addEventListener("cancel", function (event) { event.preventDefault(); toggle.checked = !dangerousState; dialog.close(); });
     }
-    confirmToggle("headlights", "sleepy-warning", true);
     confirmToggle("wifi_enabled", "wifi-warning", false);
+
+    if (page === "configuration-safety") {
+      confirmToggle("sleepy_headlights", "sleepy-safety-warning", true);
+      confirmToggle("remote_headlights", "remote-safety-warning", true);
+      confirmToggle("stall_enabled", "stall-disable-warning", false);
+      var stallToggle = form.elements.stall_enabled;
+      var stallFields = document.getElementById("stall-fields");
+      var stallExpand = document.getElementById("stall-expand");
+      var stallDialog = document.getElementById("stall-settings-warning");
+      var setStallExpanded = function (expanded) {
+        stallFields.hidden = !expanded;
+        stallExpand.setAttribute("aria-expanded", String(expanded));
+      };
+      var syncStall = function () { stallFields.disabled = !stallToggle.checked || stallToggle.disabled; };
+      stallToggle.addEventListener("change", syncStall);
+      document.getElementById("stall-disable-warning").addEventListener("close", syncStall);
+      stallExpand.addEventListener("click", function () {
+        if (!stallFields.hidden) { setStallExpanded(false); return; }
+        stallDialog.showModal();
+      });
+      stallDialog.querySelector("[data-stall-cancel]").addEventListener("click", function () { stallDialog.close(); });
+      stallDialog.querySelector("[data-stall-confirm]").addEventListener("click", function () { stallDialog.close(); setStallExpanded(true); });
+      form.addEventListener("invalid", function (event) { if (stallFields.contains(event.target)) setStallExpanded(true); }, true);
+      syncStall();
+    }
+
+    if (page === "configuration-power") {
+      var durationFields = ["sleep_days", "sleep_hours", "sleep_seconds"].map(function (name) { return form.elements[name]; });
+      var timeoutField = form.elements.idle_timeout_s;
+      var totalOutput = document.getElementById("sleep-total");
+      var syncDuration = function () {
+        var values = durationFields.map(function (field) { return field.valueAsNumber; });
+        var total = values[0] * 86400 + values[1] * 3600 + values[2];
+        var valid = durationFields.every(function (field) { return field.validity.valid; }) && Number.isSafeInteger(total) && total > 0 && total <= 4294967;
+        timeoutField.value = valid ? String(total) : "";
+        totalOutput.textContent = valid ? preciseDuration(total) : "-";
+        timeoutField.setCustomValidity(valid ? "" : "Enter a smaller valid sleep delay.");
+      };
+      durationFields.forEach(function (field) { field.addEventListener("input", syncDuration); });
+      syncDuration();
+      var receiverModes = Array.prototype.slice.call(form.querySelectorAll('input[name="remote_receiver_mode"]'));
+      var worSettings = document.getElementById("wor-settings");
+      var twoStageToggle = form.elements.two_stage_remote_sleep;
+      var twoStageSettings = document.getElementById("two-stage-settings");
+      var syncRemoteSettings = function () {
+        if (worSettings) worSettings.hidden = form.elements.remote_receiver_mode.value !== "wor";
+        if (twoStageSettings) twoStageSettings.hidden = !twoStageToggle.checked;
+      };
+      receiverModes.forEach(function (field) { field.addEventListener("change", syncRemoteSettings); });
+      if (twoStageToggle) twoStageToggle.addEventListener("change", syncRemoteSettings);
+      if (receiverModes.length) syncRemoteSettings();
+    }
 
     var wifiToggle = form.querySelector('input[name="wifi_enabled"]');
     var wifiOffNote = document.getElementById("wifi-off-note");
@@ -410,10 +709,10 @@ const char APP_JS_V2[] = R"JS((function () {
       if (months) return months + "m " + (days % 30) + "d";
       return days + "d";
     }
-    function check(label, state, detail) {
+    function check(label, state, detail, stateLabel) {
       var names = { good: "Healthy", warn: "Warning", bad: "Fault", neutral: "Not supported" };
       return '<div class="health-row ' + state + '"><span class="health-dot"></span><span class="health-copy"><strong>' + escapeHtml(label) +
-        '</strong><small>' + escapeHtml(detail) + '</small></span><span class="health-state">' + names[state] + '</span></div>';
+        '</strong><small>' + escapeHtml(detail) + '</small></span><span class="health-state">' + escapeHtml(stateLabel || names[state]) + '</span></div>';
     }
     function connected(label, supported, ok, detail) {
       if (!supported) return check(label, "neutral", "Not fitted on this board");
@@ -424,8 +723,8 @@ const char APP_JS_V2[] = R"JS((function () {
       if (!expanderOk) return check(label, "bad", "Cannot read fault input");
       return check(label, active ? "bad" : "good", active ? "Fault signal active" : "Fault signal inactive");
     }
-    function group(label, children) {
-      return '<div class="health-group"><div class="health-group-title">' + escapeHtml(label) + '</div>' + children + '</div>';
+    function group(label, children, id) {
+      return '<div class="health-group"' + (id ? ' id="' + id + '"' : '') + '><div class="health-group-title">' + escapeHtml(label) + '</div>' + children + '</div>';
     }
     var checks = "";
     checks += check("Controller loop", data.snapshot_age_ms <= 7000 ? "good" : "bad", data.snapshot_age_ms <= 7000 ? "Live data is updating" : "Live data is stale");
@@ -435,8 +734,6 @@ const char APP_JS_V2[] = R"JS((function () {
     if (data.ambient_supported) checks += check("Ambient temperature", data.ambient_connected && data.ambient_read_ok ? "good" : "bad", data.ambient_connected && data.ambient_read_ok ? data.ambient_temperature : (data.ambient_connected ? "Read failed" : "Sensor not connected"));
     checks += connected("Local I/O expander", data.local_expander_supported, data.local_expander_connected, "Responding");
     checks += connected("Fault I/O expander", data.fault_expander_supported, data.fault_expander_connected, "Responding");
-    checks += connected("Remote-module I/O (PCA9536)", data.remote_module_supported, data.remote_module_io_connected, "Responding");
-    checks += connected("Remote receiver (CC1101)", data.remote_module_supported, data.remote_module_radio_connected, "Responding");
     checks += fault("Illumination output", data.fault_expander_supported, data.fault_expander_connected, data.illumination_fault);
     checks += check("Runtime errors", data.new_error_since_boot ? "bad" : (data.error_count ? "warn" : "good"), data.new_error_since_boot ? "New error reported this boot" : (data.error_count ? number(data.error_count) + " stored error" + (data.error_count === 1 ? "" : "s") : "No stored errors"));
     checks += group("RH pop-up",
@@ -447,12 +744,19 @@ const char APP_JS_V2[] = R"JS((function () {
       fault("Motor driver", data.fault_expander_supported, data.fault_expander_connected, data.lh_motor_fault) +
       fault("Position sensing", data.fault_expander_supported, data.fault_expander_connected, data.lh_sense_fault) +
       check("State", data.lh_motion_locked_out ? "bad" : "good", data.lh_motion_locked_out ? "Firmware movement lockout active" : "No firmware movement lockout"));
+    if (data.remote_module_supported) {
+      checks += group("Remote module", data.remote_module_installed ?
+        connected("Remote-module I/O (PCA9536)", true, data.remote_module_io_connected, "Responding") +
+          connected("Remote receiver (CC1101)", true, data.remote_module_radio_connected, "Responding") :
+        check("Remote-module I/O (PCA9536)", "neutral", "Check skipped", "Not installed") +
+          check("Remote receiver (CC1101)", "neutral", "Check skipped", "Not installed"), "remote-health");
+    }
     var faulted = data.snapshot_age_ms > 7000 || data.battery_voltage_v <= 0.05 ||
       (data.hotspot_supported && (!data.hotspot_connected || !data.hotspot_read_ok)) ||
       (data.ambient_supported && (!data.ambient_connected || !data.ambient_read_ok)) ||
       (data.local_expander_supported && !data.local_expander_connected) ||
       (data.fault_expander_supported && !data.fault_expander_connected) ||
-      (data.remote_module_supported && (!data.remote_module_io_connected || !data.remote_module_radio_connected)) ||
+      (data.remote_module_supported && data.remote_module_installed && (!data.remote_module_io_connected || !data.remote_module_radio_connected)) ||
       data.rh_motor_fault || data.lh_motor_fault || data.rh_sense_fault || data.lh_sense_fault || data.illumination_fault ||
       data.rh_motion_locked_out || data.lh_motion_locked_out || data.new_error_since_boot;
     var warned = !faulted && data.error_count > 0;
@@ -461,16 +765,51 @@ const char APP_JS_V2[] = R"JS((function () {
     var summaryIcon = faulted ? "!" : (warned ? "!" : "\u2713");
     var summary = '<section class="health-summary ' + summaryClass + '"><span class="health-summary-icon">' + summaryIcon +
       '</span><span><strong>' + summaryTitle + '</strong><small>Current session ' + duration(data.session_runtime_s) + '</small></span></section>';
+    var remoteSetting = data.remote_module_supported ? '<div class="remote-setting"><label for="remote-installed">Remote module installed</label>' +
+      '<input class="switch" id="remote-installed" type="checkbox" role="switch" aria-controls="remote-health"' + (data.remote_module_installed ? ' checked' : '') + '></div>' : '';
     var identity = panel("Board information", '<div class="data-list">' + row("Board serial", data.board_serial || "Not recorded") +
       row("Current runtime", duration(data.session_runtime_s)) + row("Total runtime", duration(data.total_runtime_s)) +
-      row("Board age", boardAge(data.manufacture_date)) + '</div>');
+      row("Board age", boardAge(data.manufacture_date)) + '</div>' + remoteSetting);
     return summary + identity + panel("Health checks", '<div class="health-list">' + checks + '</div>', "Updated every 3 seconds");
+  }
+
+  function bindDiagnostics() {
+    var toggle = document.getElementById("remote-installed");
+    if (!toggle) return;
+    toggle.addEventListener("change", function () {
+      var requested = toggle.checked;
+      toggle.disabled = true;
+      var body = new URLSearchParams();
+      body.set("installed", String(requested));
+      fetch("/api/diagnostics/remote-module-installed", { method: "POST", body: body, cache: "no-store" }).then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        window.setTimeout(loadPage, 250);
+      }).catch(function (error) {
+        toggle.checked = !requested;
+        toggle.disabled = false;
+        notice.hidden = false;
+        notice.className = "notice";
+        notice.textContent = "Could not save remote-module setting: " + error.message;
+      });
+    });
   }
 
   function loadPage() {
     if (page === "home") return;
     document.getElementById("page-title").textContent = titles[page] || "Controller";
     if (page === "configuration") { content.innerHTML = renderConfiguration(); return; }
+    if (page === "calibration-battery-voltage") {
+      var calibrationBack = document.querySelector(".back");
+      if (calibrationBack) { calibrationBack.href = "/configuration-calibration"; calibrationBack.textContent = "\u2039 Calibration"; }
+      request("/api/calibration/battery-voltage").then(function (data) { content.innerHTML = renderBatteryVoltageCalibration(data); bindBatteryVoltageCalibration(data); }).catch(showError);
+      return;
+    }
+    if (page === "calibration-motor-current") {
+      var motorCalibrationBack = document.querySelector(".back");
+      if (motorCalibrationBack) { motorCalibrationBack.href = "/configuration-calibration"; motorCalibrationBack.textContent = "\u2039 Calibration"; }
+      content.innerHTML = renderMotorCurrentCalibration(); bindMotorCurrentCalibration();
+      return;
+    }
     if (page.indexOf("configuration-") === 0) {
       var back = document.querySelector(".back");
       if (back) { back.href = "/configuration"; back.textContent = "\u2039 Configuration"; }
@@ -483,7 +822,7 @@ const char APP_JS_V2[] = R"JS((function () {
       if (page === "statistics") content.innerHTML = renderStatistics(data);
       if (page === "manufacturing") content.innerHTML = renderManufacturing(data);
       if (page === "errors") { content.innerHTML = renderErrors(data); bindErrorActions(); }
-      if (page === "diagnostics") content.innerHTML = renderDiagnostics(data);
+      if (page === "diagnostics") { content.innerHTML = renderDiagnostics(data); bindDiagnostics(); }
       if (page === "firmware") content.innerHTML = panel("Current firmware", '<div class="data-list">' + row("Version", data.firmware) + '<div class="data-row"><span>Build</span><output class="no-wrap">' + escapeHtml(data.build_timestamp) + '</output></div>' + row("Target board", data.board_id) + '</div>') + panel("Upload firmware", '<div class="empty">Web upload is not enabled yet.</div>');
     }).catch(showError);
   }

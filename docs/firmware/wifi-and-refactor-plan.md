@@ -53,7 +53,6 @@ Bench mode is intended for at-home testing and servicing.
 - The five-second start and three-second stop qualifications are bypassed.
 - Motor movement remains disabled according to the existing bench-mode safety behavior.
 - Entering bench mode requests Wi-Fi immediately after the Wi-Fi service is initialized.
-- Leaving forced bench mode and rebooting returns to the normal vehicle-mode policy.
 
 ### Shipment Finalization And Sleep
 
@@ -194,7 +193,6 @@ Initial grouping:
    - relevant fault thresholds and lockout status.
 4. **Power and bench mode**
    - idle sleep/power-off timeout;
-   - forced bench mode;
    - current detected bench-mode status.
 5. **Calibration**
    - battery-voltage calibration;

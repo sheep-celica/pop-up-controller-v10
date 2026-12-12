@@ -1,6 +1,14 @@
 #pragma once
 #include <cstdint>
+#include "services/io/remote_module.h"
 
+struct PowerConfiguration {
+    uint32_t idle_timeout_s = 10;
+    bool two_stage_remote_sleep_enabled = true;
+    uint32_t initial_stage_duration_s = 12u * 60u * 60u;
+    uint32_t wake_evaluation_s = 30;
+    RemoteSleepRadioConfig remote_radio{};
+};
 
 void setup_power();
 void power_on();
@@ -22,4 +30,7 @@ uint32_t get_initial_remote_sleep_remaining_seconds();
 uint32_t get_unqualified_remote_wake_count();
 bool is_remote_wake_evaluation_active();
 bool set_idle_time_to_power_off_seconds(uint32_t idle_time_to_power_off_s);
+PowerConfiguration get_power_configuration();
+bool is_valid_power_configuration(const PowerConfiguration& configuration);
+bool save_power_configuration(const PowerConfiguration& configuration);
 bool reset_power_configuration_to_default();

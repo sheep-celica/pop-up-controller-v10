@@ -277,8 +277,6 @@ def main():
     state = adapter_state(args.adapter)
     address, source_ip, controller = discover_controller(state, args.address, args.timeout)
     profile_name = controller.get("ssid")
-    if not controller["bench_mode"]:
-        raise RuntimeError("Controller is not in bench mode; Wi-Fi update is not permitted")
     if controller["board_id"] != OTA_BOARD_ID:
         raise RuntimeError(f"Wi-Fi update is not supported for {controller['board_id']}")
 

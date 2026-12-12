@@ -23,8 +23,7 @@ In normal use, this interface is mainly there so the [Pop-up Controller V10 Appl
 - `readPotValues`: reads the RH offset and LED-adjust potentiometers. The machine-readable `POT_VALUES` response includes voltage and derived values for application use.
 - `readTemperature [hotspot|ambient|all]`: reads temperature by sensor role. With no argument, reads the hotspot sensor for compatibility. Unsupported or missing sensors are reported explicitly.
 - `readFaults`: prints the current fault-expander state, including unsupported, disconnected, inactive, active, and reporting-disabled fault states
-- `getControllerStatus`: prints `RUNNING`, `BENCH MODE source=low_voltage`, or `BENCH MODE source=forced`
-- `printForcedBenchMode`: prints the persisted forced bench-mode setting, whether it is active for the current boot, and whether a reboot is required
+- `getControllerStatus`: prints `RUNNING` or `BENCH MODE source=low_voltage`
 - `getExternalExpander`: prints the detected external expander address or `Not Connected`
 - `getRemoteModule`: reports Revision F ESP32-S3 external remote-module, PCA9536, and CC1101 connection status, the CC1101 identification bytes, EV1527 frame-processing timing (last/average/maximum), the persistent count of boots from deep sleep, and two-stage remote-sleep state
 - `pairRemote`: starts a 15-second EV1527 pairing window. Pressing any keyfob button pairs its 20-bit transmitter ID, which covers all four buttons.
@@ -67,7 +66,6 @@ In normal use, this interface is mainly there so the [Pop-up Controller V10 Appl
 - `printRemoteInputPins`: prints the current remote-input pin mapping
 - `setRemoteInputPins <input1> <input2> <input3> <input4>`: remaps the four remote inputs to unique positions `1..4`
 - `writeIdleTimeToPowerOffSeconds <seconds>`: sets the idle shutdown timeout. Revision C uses it for auto power-off, while Revision E uses it for automatic deep sleep.
-- `writeForcedBenchMode <true|false>`: persists a forced bench-mode lock. The new setting takes effect only after reboot. When enabled, normal input handling and normal movement commands remain disabled regardless of supply voltage; explicit motor-current test and calibration commands remain available.
 
 ## Errors, Statistics, And Service Data
 

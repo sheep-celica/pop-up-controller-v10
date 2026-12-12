@@ -7,6 +7,7 @@
 #include <ESPmDNS.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <cmath>
 #include <cstring>
 
 #include "services/diagnostics/diagnostics.h"
@@ -55,6 +56,7 @@ namespace
         PopUpState rh_state = PopUpState::IDLE;
         PopUpState lh_state = PopUpState::IDLE;
         float battery_voltage_v = 0.0f;
+        float battery_raw_voltage_v = 0.0f;
         char hotspot_temperature[24] = "Waiting for reading";
         char ambient_temperature[24] = "Waiting for reading";
         bool hotspot_supported = false;
@@ -77,6 +79,15 @@ namespace
     };
 
     PortalSnapshot s_snapshot;
+
+    PortalSnapshot copy_snapshot()
+    {
+        PortalSnapshot snapshot;
+        portENTER_CRITICAL(&s_snapshot_lock);
+        snapshot = s_snapshot;
+        portEXIT_CRITICAL(&s_snapshot_lock);
+        return snapshot;
+    }
 
     String json_string(const char* value)
     {
@@ -140,6 +151,214 @@ namespace
         html.replace("__PAGE__", page);
         html.replace("__FW__", get_current_build_version());
         s_http.send(200, "text/html; charset=utf-8", html);
+    }
+
+    bool has_manufacturing_access()
+    {
+        if (!s_http.hasHeader("Cookie")) return false;
+        const String cookie = s_http.header("Cookie");
+        const String expected = String(config::wifi::MANUFACTURING_ACCESS_COOKIE) + "=" +
+            config::wifi::MANUFACTURING_ACCESS_KEY;
+        int start = 0;
+        while (start < cookie.length())
+        {
+            while (start < cookie.length() && (cookie[start] == ' ' || cookie[start] == ';')) ++start;
+            int end = cookie.indexOf(';', start);
+            if (end < 0) end = cookie.length();
+            if (cookie.substring(start, end) == expected) return true;
+            start = end + 1;
+        }
+        return false;
+    }
+
+    void unlock_manufacturing_access()
+    {
+        if (s_http.arg("key") != config::wifi::MANUFACTURING_ACCESS_KEY)
+        {
+            s_http.send(403, "text/plain", "Invalid manufacturing access key.");
+            return;
+        }
+        const String cookie = String(config::wifi::MANUFACTURING_ACCESS_COOKIE) + "=" +
+            config::wifi::MANUFACTURING_ACCESS_KEY + "; Max-Age=" +
+            String(config::wifi::MANUFACTURING_ACCESS_MAX_AGE_S) + "; Path=/; SameSite=Strict";
+        s_http.sendHeader("Set-Cookie", cookie);
+        s_http.sendHeader("Location", "/configuration-calibration", true);
+        s_http.send(302);
+    }
+
+    void lock_manufacturing_access()
+    {
+        s_http.sendHeader("Set-Cookie", String(config::wifi::MANUFACTURING_ACCESS_COOKIE) +
+            "=; Max-Age=0; Path=/; SameSite=Strict");
+        s_http.sendHeader("Location", "/configuration-calibration", true);
+        s_http.send(302);
+    }
+
+    void send_battery_voltage_calibration_page()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "text/plain", "Manufacturing access required.");
+            return;
+        }
+        send_page("calibration-battery-voltage");
+    }
+
+    void send_motor_current_calibration_page()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "text/plain", "Manufacturing access required.");
+            return;
+        }
+        send_page("calibration-motor-current");
+    }
+
+    const char* motor_calibration_status_name(PortalMotorCalibrationStatus status)
+    {
+        switch (status)
+        {
+            case PortalMotorCalibrationStatus::QUEUED: return "queued";
+            case PortalMotorCalibrationStatus::RUNNING: return "running";
+            case PortalMotorCalibrationStatus::COMPLETE: return "complete";
+            case PortalMotorCalibrationStatus::FAILED: return "failed";
+            default: return "idle";
+        }
+    }
+
+    void send_motor_current_calibration()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
+            return;
+        }
+        const PortalMotorCalibrationState state = get_portal_motor_calibration_state();
+        String body = "{\"supported\":";
+        body += bool_json(config::features::HAS_DRV8243_MOTOR_DRIVER);
+        body += ",\"status\":" + json_string(motor_calibration_status_name(state.status));
+        body += ",\"motor\":" + json_string(state.scope == MotorCalibrationScope::LH ? "lh" : "rh");
+        body += ",\"revision\":" + String(state.revision);
+        body += ",\"duration_ms\":" + String(state.result.duration_ms);
+        body += ",\"sample_count\":" + String(state.result.sample_count);
+        body += ",\"zero_current_a\":" + String(state.result.zero_current_a, 6);
+        body += ",\"active_current_a\":" + String(state.result.active_current_a, 6);
+        body += ",\"uncorrected_current_a\":" + String(state.result.uncorrected_current_a, 6);
+        body += ",\"reason\":" + json_string(state.result.reason ? state.result.reason : "");
+#if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
+        body += ",\"rh_scale\":" + String(RH_DRV8243_MOTOR.current_calibration_scale(), 6);
+        body += ",\"lh_scale\":" + String(LH_DRV8243_MOTOR.current_calibration_scale(), 6);
+#else
+        body += ",\"rh_scale\":1.0,\"lh_scale\":1.0";
+#endif
+        body += "}";
+        s_http.sendHeader("Cache-Control", "no-store");
+        s_http.send(200, "application/json", body);
+    }
+
+    void start_motor_current_calibration()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
+            return;
+        }
+#if !POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
+        s_http.send(409, "application/json", "{\"error\":\"Motor current calibration is unsupported\"}");
+        return;
+#else
+        const String motor = s_http.arg("motor");
+        const MotorCalibrationScope scope = motor == "lh" ? MotorCalibrationScope::LH : MotorCalibrationScope::RH;
+        if (motor != "rh" && motor != "lh")
+        {
+            s_http.send(400, "application/json", "{\"error\":\"Motor must be rh or lh\"}");
+            return;
+        }
+        const long parsed_duration = s_http.arg("duration_ms").toInt();
+        if (parsed_duration < 1 || static_cast<uint32_t>(parsed_duration) > config::motors::drv8243::CURRENT_TEST_MAX_DURATION_MS)
+        {
+            s_http.send(400, "application/json", "{\"error\":\"Invalid calibration duration\"}");
+            return;
+        }
+        if (!are_pop_ups_idle_or_timed_out())
+        {
+            s_http.send(409, "application/json", "{\"error\":\"Pop-ups must be idle or timed out\"}");
+            return;
+        }
+        if (!mark_portal_motor_calibration_queued(scope, static_cast<uint32_t>(parsed_duration)))
+        {
+            s_http.send(409, "application/json", "{\"error\":\"A calibration test is already running\"}");
+            return;
+        }
+        PortalCommand command{};
+        command.type = PortalCommandType::RUN_MOTOR_CURRENT_CALIBRATION;
+        command.values8[0] = static_cast<uint8_t>(scope);
+        command.values32[0] = static_cast<uint32_t>(parsed_duration);
+        if (!enqueue_portal_command(command))
+        {
+            cancel_portal_motor_calibration_queue();
+            s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}");
+            return;
+        }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
+#endif
+    }
+
+    void save_motor_current_calibration_from_portal()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
+            return;
+        }
+        if (!s_http.hasArg("rh_scale") || !s_http.hasArg("lh_scale"))
+        {
+            s_http.send(400, "application/json", "{\"error\":\"Missing calibration values\"}");
+            return;
+        }
+        const float rh_scale = s_http.arg("rh_scale").toFloat();
+        const float lh_scale = s_http.arg("lh_scale").toFloat();
+        if (!std::isfinite(rh_scale) || rh_scale <= 0.0f ||
+            !std::isfinite(lh_scale) || lh_scale <= 0.0f)
+        {
+            s_http.send(400, "application/json", "{\"error\":\"Calibration scales must be positive and finite\"}");
+            return;
+        }
+        const PortalMotorCalibrationState state = get_portal_motor_calibration_state();
+        if (state.status == PortalMotorCalibrationStatus::QUEUED || state.status == PortalMotorCalibrationStatus::RUNNING)
+        {
+            s_http.send(409, "application/json", "{\"error\":\"Calibration test is running\"}");
+            return;
+        }
+        PortalCommand command{};
+        command.type = PortalCommandType::SAVE_MOTOR_CURRENT_CALIBRATION;
+        command.values_float[0] = rh_scale;
+        command.values_float[1] = lh_scale;
+        if (!enqueue_portal_command(command))
+        {
+            s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}");
+            return;
+        }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
+    }
+
+    void send_battery_voltage_calibration()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
+            return;
+        }
+        float a = 1.0f;
+        float b = 0.0f;
+        (void)get_battery_voltage_calibration(a, b);
+        const PortalSnapshot snapshot = copy_snapshot();
+        String body = "{\"raw_voltage_v\":" + String(snapshot.battery_raw_voltage_v, 6);
+        body += ",\"voltage_v\":" + String(snapshot.battery_voltage_v, 6);
+        body += ",\"battery_a\":" + String(a, 6);
+        body += ",\"battery_b\":" + String(b, 6) + "}";
+        s_http.sendHeader("Cache-Control", "no-store");
+        s_http.send(200, "application/json", body);
     }
 
     void send_home()
@@ -301,6 +520,7 @@ namespace
         body += ",\"fault_expander_supported\":" + String(bool_json(config::features::HAS_FAULT_EXPANDER));
         body += ",\"fault_expander_connected\":" + String(bool_json(snapshot.fault_expander_connected));
         body += ",\"remote_module_supported\":" + String(bool_json(config::features::HAS_EXTERNAL_REMOTE_MODULE));
+        body += ",\"remote_module_installed\":" + String(bool_json(is_remote_module_installed()));
         body += ",\"remote_module_io_connected\":" + String(bool_json(snapshot.remote_module_io_connected));
         body += ",\"remote_module_radio_connected\":" + String(bool_json(snapshot.remote_module_radio_connected));
         body += ",\"rh_motor_fault\":" + String(bool_json(snapshot.rh_motor_fault));
@@ -314,6 +534,23 @@ namespace
         body += ",\"new_error_since_boot\":" + String(bool_json(has_error_reported_since_boot()));
         body += "}";
         s_http.send(200, "application/json", body);
+    }
+
+    void update_remote_module_installed()
+    {
+        if (!s_http.hasArg("installed")) {
+            s_http.send(400, "application/json", "{\"error\":\"Missing installed value\"}");
+            return;
+        }
+        PortalCommand command{};
+        command.type = PortalCommandType::SET_REMOTE_MODULE_INSTALLED;
+        const String installed = s_http.arg("installed");
+        command.enabled = installed == "true" || installed == "1" || installed == "on";
+        if (!enqueue_portal_command(command)) {
+            s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}");
+            return;
+        }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
     }
 
     void send_configuration()
@@ -334,6 +571,7 @@ namespace
         body += ",\"sleepy_override_position\":" + String(get_sleepy_eye_position_override());
         body += ",\"sensing_debounce_ms\":" + String(get_pop_up_min_state_persist_ms());
         body += ",\"sensing_delay_us\":" + String(get_pop_up_sensing_delay_us());
+        body += ",\"pop_up_timeout_ms\":" + String(get_pop_up_timeout_ms());
         body += ",\"light_switch_head_delay_ms\":" + String(get_light_switch_head_delay_ms());
         body += ",\"light_switch_off_delay_ms\":" + String(get_light_switch_off_delay_ms());
         body += ",\"remote_headlights\":" + String(bool_json(are_remote_inputs_with_headlights_allowed()));
@@ -347,11 +585,37 @@ namespace
         body += ",\"stall_blanking_ms\":" + String(stall.startup_blanking_ms);
         body += ",\"idle_supported\":" + String(bool_json(is_idle_power_off_supported()));
         body += ",\"idle_timeout_s\":" + String(get_idle_time_to_power_off_seconds());
-        body += ",\"forced_bench_configured\":" + String(bool_json(is_forced_bench_mode_configured()));
-        body += ",\"forced_bench_enabled\":" + String(bool_json(is_forced_bench_mode_active()));
+        const PowerConfiguration power = get_power_configuration();
+        body += ",\"remote_sleep_supported\":" + String(bool_json(is_two_stage_remote_sleep_supported()));
+        body += ",\"remote_sleep_mode\":" + json_string(
+            power.remote_radio.receiver_mode == RemoteSleepReceiverMode::WakeOnRadio ? "wor" : "continuous");
+        body += ",\"remote_sleep_poll_interval_ms\":" + String(power.remote_radio.polling_interval_ms);
+        body += ",\"remote_sleep_rx_time\":" + String(power.remote_radio.rx_time);
+        body += ",\"remote_sleep_calibration\":" + json_string(
+            power.remote_radio.calibrate_every_fourth_wake ? "every_fourth" : "every_wake");
+        body += ",\"two_stage_remote_sleep_enabled\":" + String(bool_json(power.two_stage_remote_sleep_enabled));
+        body += ",\"remote_sleep_initial_duration_s\":" + String(power.initial_stage_duration_s);
+        body += ",\"remote_wake_evaluation_s\":" + String(power.wake_evaluation_s);
+        body += ",\"remote_sleep_initial_threshold_dbm\":" + String(static_cast<int>(power.remote_radio.initial_carrier_threshold_dbm));
+        body += ",\"remote_sleep_long_threshold_dbm\":" + String(static_cast<int>(power.remote_radio.long_term_carrier_threshold_dbm));
+        body += ",\"remote_sleep_stage\":" + json_string(get_remote_sleep_stage_name());
+        body += ",\"remote_sleep_remaining_s\":" + String(get_initial_remote_sleep_remaining_seconds());
+        body += ",\"remote_sleep_unqualified_wakes\":" + String(get_unqualified_remote_wake_count());
+        body += ",\"remote_wake_evaluation_active\":" + String(bool_json(is_remote_wake_evaluation_active()));
         body += ",\"battery_calibrated\":" + String(bool_json(battery_calibrated));
+        body += ",\"battery_voltage_v\":" + String(copy_snapshot().battery_voltage_v, 2);
         body += ",\"battery_a\":" + String(battery_a, 6);
         body += ",\"battery_b\":" + String(battery_b, 6);
+        body += ",\"manufacturing_access\":" + String(bool_json(has_manufacturing_access()));
+#if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
+        body += ",\"rh_current_scale\":" + String(RH_DRV8243_MOTOR.current_calibration_scale(), 6);
+        body += ",\"rh_current_offset_a\":" + String(RH_DRV8243_MOTOR.current_calibration_offset_a(), 6);
+        body += ",\"lh_current_scale\":" + String(LH_DRV8243_MOTOR.current_calibration_scale(), 6);
+        body += ",\"lh_current_offset_a\":" + String(LH_DRV8243_MOTOR.current_calibration_offset_a(), 6);
+#else
+        body += ",\"rh_current_scale\":1.0,\"rh_current_offset_a\":0.0";
+        body += ",\"lh_current_scale\":1.0,\"lh_current_offset_a\":0.0";
+#endif
         body += ",\"ssid\":" + json_string(wifi.ssid);
         body += ",\"unique_id\":" + json_string(wifi.unique_id);
         auto append_timing = [&](const char* name, const PopUpTimingCalibration& timing) {
@@ -389,10 +653,6 @@ namespace
             command.values8[0] = static_cast<uint8_t>(s_http.arg("position").toInt());
             if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
             command = {};
-            command.type = PortalCommandType::SET_SLEEPY_HEADLIGHTS;
-            command.enabled = arg_bool("headlights");
-            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
-            command = {};
             command.type = PortalCommandType::SET_POP_UP_RUNTIME;
             command.values32[0] = static_cast<uint32_t>(s_http.arg("sensing_debounce_ms").toInt());
             command.values32[1] = static_cast<uint32_t>(s_http.arg("sensing_delay_us").toInt());
@@ -417,36 +677,62 @@ namespace
                 command.values8[i] = static_cast<uint8_t>(value);
             }
             if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
-            command = {};
-            command.type = PortalCommandType::SET_REMOTE_HEADLIGHTS;
-            command.enabled = arg_bool("headlights");
+            s_http.send(202, "application/json", "{\"accepted\":true}");
+            return;
         }
         else if (action == "safety")
         {
+            const uint32_t timeout_ms = static_cast<uint32_t>(s_http.arg("timeout_ms").toInt());
+            if (timeout_ms < config::pop_up::TIMEOUT_MIN_MS || timeout_ms > config::pop_up::TIMEOUT_MAX_MS) {
+                s_http.send(400, "application/json", "{\"error\":\"Pop-up timeout must be 1000-5000 ms\"}"); return;
+            }
+            command.type = PortalCommandType::SET_SLEEPY_HEADLIGHTS;
+            command.enabled = arg_bool("sleepy_headlights");
+            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+            command = {};
+            command.type = PortalCommandType::SET_REMOTE_HEADLIGHTS;
+            command.enabled = arg_bool("remote_headlights");
+            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+            command = {};
+            command.type = PortalCommandType::SET_POP_UP_TIMEOUT;
+            command.values32[0] = timeout_ms;
+            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+            command = {};
             command.type = PortalCommandType::SET_STALL_PROTECTION;
             command.enabled = arg_bool("stall_enabled");
             command.values_float[0] = s_http.arg("current_a").toFloat();
             command.values32[0] = static_cast<uint32_t>(s_http.arg("duration_ms").toInt());
             command.values32[1] = static_cast<uint32_t>(s_http.arg("blanking_ms").toInt());
             if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
-            command = {};
-            command.type = PortalCommandType::SET_ILLUMINATION_REPORTING;
-            command.enabled = arg_bool("illumination_reporting");
+            s_http.send(202, "application/json", "{\"accepted\":true}");
+            return;
         }
         else if (action == "power")
         {
-            command.type = PortalCommandType::SET_IDLE_TIMEOUT;
+            command.type = PortalCommandType::SET_POWER_CONFIGURATION;
             command.values32[0] = static_cast<uint32_t>(s_http.arg("idle_timeout_s").toInt());
-            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
-            command = {};
-            command.type = PortalCommandType::SET_FORCED_BENCH;
-            command.enabled = arg_bool("forced_bench");
+            command.values32[1] = static_cast<uint32_t>(s_http.arg("remote_initial_duration_s").toInt());
+            command.values32[2] = static_cast<uint32_t>(s_http.arg("remote_wake_evaluation_s").toInt());
+            command.values32[3] = static_cast<uint32_t>(s_http.arg("remote_poll_interval_ms").toInt());
+            command.values8[0] = s_http.arg("remote_receiver_mode") == "wor"
+                ? static_cast<uint8_t>(RemoteSleepReceiverMode::WakeOnRadio)
+                : static_cast<uint8_t>(RemoteSleepReceiverMode::Continuous);
+            command.values8[1] = static_cast<uint8_t>(s_http.arg("remote_rx_time").toInt());
+            command.values8[2] = s_http.arg("remote_calibration") == "every_fourth" ? 1u : 0u;
+            command.values8[3] = arg_bool("two_stage_remote_sleep") ? 1u : 0u;
+            command.values8[4] = static_cast<uint8_t>(static_cast<int8_t>(s_http.arg("remote_initial_threshold_dbm").toInt()));
+            command.values8[5] = static_cast<uint8_t>(static_cast<int8_t>(s_http.arg("remote_long_threshold_dbm").toInt()));
         }
         else if (action == "calibration")
         {
+            if (!has_manufacturing_access()) { s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}"); return; }
+            if (!s_http.hasArg("battery_a") || !s_http.hasArg("battery_b")) { s_http.send(400, "application/json", "{\"error\":\"Missing calibration constants\"}"); return; }
             command.type = PortalCommandType::SET_BATTERY_CALIBRATION;
             command.values_float[0] = s_http.arg("battery_a").toFloat();
             command.values_float[1] = s_http.arg("battery_b").toFloat();
+            if (!std::isfinite(command.values_float[0]) || command.values_float[0] <= 0.0f || !std::isfinite(command.values_float[1])) {
+                s_http.send(400, "application/json", "{\"error\":\"Invalid calibration constants\"}"); return;
+            }
         }
         else if (action == "wifi")
         {
@@ -638,8 +924,17 @@ namespace
         s_http.on("/api/errors", HTTP_GET, send_errors);
         s_http.on("/api/errors/clear", HTTP_POST, clear_errors);
         s_http.on("/api/diagnostics", HTTP_GET, send_diagnostics);
+        s_http.on("/api/diagnostics/remote-module-installed", HTTP_POST, update_remote_module_installed);
         s_http.on("/api/configuration", HTTP_GET, send_configuration);
         s_http.on("/api/configuration", HTTP_POST, update_configuration);
+        s_http.on("/manufacturing/unlock", HTTP_GET, unlock_manufacturing_access);
+        s_http.on("/manufacturing/lock", HTTP_GET, lock_manufacturing_access);
+        s_http.on("/calibration/battery-voltage", HTTP_GET, send_battery_voltage_calibration_page);
+        s_http.on("/calibration/motor-current", HTTP_GET, send_motor_current_calibration_page);
+        s_http.on("/api/calibration/battery-voltage", HTTP_GET, send_battery_voltage_calibration);
+        s_http.on("/api/calibration/motor-current", HTTP_GET, send_motor_current_calibration);
+        s_http.on("/api/calibration/motor-current/test", HTTP_POST, start_motor_current_calibration);
+        s_http.on("/api/calibration/motor-current/save", HTTP_POST, save_motor_current_calibration_from_portal);
         s_http.on("/api/remote", HTTP_GET, send_remote_status);
         s_http.on("/api/remote/pair", HTTP_POST, start_remote_pairing);
 #if POPUP_CONTROLLER_FEATURE_WEB_OTA
@@ -660,6 +955,8 @@ bool PortalServer::start(const char* hostname)
     if (running_) return true;
     if (!s_routes_registered)
     {
+        const char* header_keys[] = {"Cookie"};
+        s_http.collectHeaders(header_keys, 1);
         register_routes();
         s_routes_registered = true;
     }
@@ -715,7 +1012,11 @@ void PortalServer::update_snapshot()
     next.light_switch = get_light_switch_state();
     next.rh_state = RH_POP_UP.get_state();
     next.lh_state = LH_POP_UP.get_state();
-    next.battery_voltage_v = read_battery_voltage();
+    next.battery_raw_voltage_v = read_uncalibrated_battery_voltage();
+    float battery_a = 1.0f;
+    float battery_b = 0.0f;
+    (void)get_battery_voltage_calibration(battery_a, battery_b);
+    next.battery_voltage_v = (battery_a * next.battery_raw_voltage_v) + battery_b;
     const TemperatureReadResult hotspot_reading = read_temperature(TemperatureSensorRole::Hotspot);
     const TemperatureReadResult ambient_reading = read_temperature(TemperatureSensorRole::Ambient);
     const String hotspot = temperature_text(hotspot_reading);

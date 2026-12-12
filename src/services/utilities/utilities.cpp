@@ -155,3 +155,9 @@ float read_battery_voltage()
 {
 	return read_battery_voltage_with_sample_count(config::utilities::BATTERY_VOLTAGE_AVERAGE_SAMPLES);
 }
+
+float read_uncalibrated_battery_voltage()
+{
+	const float pin_voltage = read_battery_pin_voltage_average(config::utilities::BATTERY_VOLTAGE_AVERAGE_SAMPLES);
+	return pin_voltage * config::hardware::battery_voltage::DIVIDER_SCALE;
+}

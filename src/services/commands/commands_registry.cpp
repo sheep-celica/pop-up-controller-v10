@@ -37,8 +37,6 @@ namespace {
         kPrintRemoteInputPinsCommandDefinition,
         kPrintRemoteInputsWithHeadlightsCommandDefinition,
         kGetControllerStatusCommandDefinition,
-        kPrintForcedBenchModeCommandDefinition,
-        kWriteForcedBenchModeCommandDefinition,
         kGetExternalExpanderCommandDefinition,
         kGetRemoteModuleCommandDefinition,
         kPairRemoteCommandDefinition,

@@ -87,7 +87,7 @@ constexpr gpio_num_t ILLUMINATION_ON_PIN = GPIO_NUM_11;
 namespace power {
 constexpr gpio_num_t POWER_LATCH_PIN = GPIO_NUM_NC;
 constexpr gpio_num_t DEEP_SLEEP_WAKE_PIN = GPIO_NUM_18;
-constexpr uint32_t IDLE_TIME_TO_POWER_OFF_S = 10;
+constexpr uint32_t IDLE_TIME_TO_POWER_OFF_S = 15 * 60;
 constexpr uint32_t IDLE_COUNTDOWN_LOG_STEP_S = 30;
 // Optional two-stage remote sleep. Setting this false preserves the current
 // single-stage approximately -54 dBm WOR behavior.

@@ -18,13 +18,21 @@
 namespace {
     constexpr const char* kPowerConfigurationNamespace = "power_cfg";
     constexpr const char* kIdleTimeToPowerOffKey = "idle_s";
+    constexpr const char* kPowerConfigurationKey = "config_v2";
     constexpr const char* kDeepSleepWakeCountKey = "ds_wakes";
     constexpr uint32_t kMaxIdleTimeToPowerOffSeconds = UINT32_MAX / 1000u;
+    constexpr uint32_t kPowerConfigurationMagic = 0x50575232u; // PWR2
+
+    struct PersistedPowerConfiguration {
+        uint32_t magic;
+        PowerConfiguration configuration;
+    };
 
     Preferences s_power_preferences;
     bool s_power_preferences_initialized = false;
     bool s_idle_time_to_power_off_loaded = false;
     uint32_t s_idle_time_to_power_off_s = config::pins::power::IDLE_TIME_TO_POWER_OFF_S;
+    PowerConfiguration s_power_configuration{};
     uint32_t s_deep_sleep_wake_count = 0;
     uint32_t s_last_idle_reset_ms = 0;
     uint32_t s_next_idle_countdown_log_s = 0;
@@ -56,7 +64,7 @@ namespace {
 
     bool two_stage_sleep_enabled()
     {
-        return config::pins::power::TWO_STAGE_REMOTE_SLEEP_ENABLED;
+        return s_power_configuration.two_stage_remote_sleep_enabled;
     }
 
     bool retained_sleep_state_valid()
@@ -78,7 +86,7 @@ namespace {
         s_two_stage_sleep_state.magic = kTwoStageSleepStateMagic;
         s_two_stage_sleep_state.active = true;
         s_two_stage_sleep_state.initial_stage_deadline_us = now_us +
-            static_cast<int64_t>(config::pins::power::INITIAL_REMOTE_SLEEP_DURATION_S) *
+            static_cast<int64_t>(s_power_configuration.initial_stage_duration_s) *
                 1'000'000ll;
     }
 #endif
@@ -101,6 +109,37 @@ namespace {
         return idle_time_to_power_off_s > 0u && idle_time_to_power_off_s <= kMaxIdleTimeToPowerOffSeconds;
     }
 
+    PowerConfiguration default_power_configuration()
+    {
+        PowerConfiguration result{};
+        result.idle_timeout_s = config::pins::power::IDLE_TIME_TO_POWER_OFF_S;
+#ifdef POPUP_CONTROLLER_BOARD_SUPPORTS_TWO_STAGE_REMOTE_SLEEP
+        result.two_stage_remote_sleep_enabled = config::pins::power::TWO_STAGE_REMOTE_SLEEP_ENABLED;
+        result.initial_stage_duration_s = config::pins::power::INITIAL_REMOTE_SLEEP_DURATION_S;
+        result.wake_evaluation_s = config::pins::power::REMOTE_WAKE_EVALUATION_S;
+        result.remote_radio.polling_interval_ms = config::pins::remote_module::WOR_SAMPLE_INTERVAL_MS;
+#else
+        result.two_stage_remote_sleep_enabled = false;
+#endif
+        return result;
+    }
+
+    bool valid_power_configuration_impl(const PowerConfiguration& value)
+    {
+        const auto threshold_valid = [](int8_t threshold) {
+            return threshold >= -74 && threshold <= -54;
+        };
+        return is_valid_idle_time_to_power_off_seconds_impl(value.idle_timeout_s) &&
+               value.initial_stage_duration_s >= 60u && value.initial_stage_duration_s <= 30u * 86400u &&
+               value.wake_evaluation_s >= 1u && value.wake_evaluation_s <= 300u &&
+               value.remote_radio.polling_interval_ms >= 25u && value.remote_radio.polling_interval_ms <= 1800u &&
+               value.remote_radio.rx_time <= 6u &&
+               threshold_valid(value.remote_radio.initial_carrier_threshold_dbm) &&
+               threshold_valid(value.remote_radio.long_term_carrier_threshold_dbm) &&
+               static_cast<uint8_t>(value.remote_radio.receiver_mode) <=
+                   static_cast<uint8_t>(RemoteSleepReceiverMode::WakeOnRadio);
+    }
+
     void ensure_power_preferences()
     {
         if (!s_power_preferences_initialized)
@@ -111,18 +150,21 @@ namespace {
 
         if (!s_idle_time_to_power_off_loaded)
         {
-            if (s_power_preferences.isKey(kIdleTimeToPowerOffKey)) {
-                s_idle_time_to_power_off_s = s_power_preferences.getUInt(
-                    kIdleTimeToPowerOffKey,
-                    config::pins::power::IDLE_TIME_TO_POWER_OFF_S);
-            } else {
-                s_idle_time_to_power_off_s = config::pins::power::IDLE_TIME_TO_POWER_OFF_S;
+            s_power_configuration = default_power_configuration();
+            PersistedPowerConfiguration stored{};
+            if (s_power_preferences.getBytesLength(kPowerConfigurationKey) == sizeof(stored) &&
+                s_power_preferences.getBytes(kPowerConfigurationKey, &stored, sizeof(stored)) == sizeof(stored) &&
+                stored.magic == kPowerConfigurationMagic &&
+                valid_power_configuration_impl(stored.configuration)) {
+                s_power_configuration = stored.configuration;
+            } else if (s_power_preferences.isKey(kIdleTimeToPowerOffKey)) {
+                s_power_configuration.idle_timeout_s = s_power_preferences.getUInt(
+                    kIdleTimeToPowerOffKey, s_power_configuration.idle_timeout_s);
             }
-
-            if (!is_valid_idle_time_to_power_off_seconds_impl(s_idle_time_to_power_off_s)) {
-                s_idle_time_to_power_off_s = config::pins::power::IDLE_TIME_TO_POWER_OFF_S;
+            if (!valid_power_configuration_impl(s_power_configuration)) {
+                s_power_configuration = default_power_configuration();
             }
-
+            s_idle_time_to_power_off_s = s_power_configuration.idle_timeout_s;
             s_idle_time_to_power_off_loaded = true;
         }
     }
@@ -293,7 +335,8 @@ namespace {
         }
 #endif
 
-        if (!prepare_remote_module_for_deep_sleep(remote_sleep_profile)) {
+        if (!prepare_remote_module_for_deep_sleep(
+                remote_sleep_profile, s_power_configuration.remote_radio)) {
             LOG("Remote module WOR preparation unavailable; continuing with other wake sources.");
         }
 
@@ -342,6 +385,37 @@ uint32_t get_idle_time_to_power_off_seconds()
     return s_idle_time_to_power_off_s;
 }
 
+PowerConfiguration get_power_configuration()
+{
+    ensure_power_preferences();
+    return s_power_configuration;
+}
+
+bool is_valid_power_configuration(const PowerConfiguration& configuration)
+{
+    return valid_power_configuration_impl(configuration);
+}
+
+bool save_power_configuration(const PowerConfiguration& configuration)
+{
+    if (!valid_power_configuration_impl(configuration)) return false;
+    ensure_power_preferences();
+    const PersistedPowerConfiguration stored{kPowerConfigurationMagic, configuration};
+    if (s_power_preferences.putBytes(
+            kPowerConfigurationKey, &stored, sizeof(stored)) != sizeof(stored)) {
+        return false;
+    }
+    s_power_configuration = configuration;
+    s_idle_time_to_power_off_s = configuration.idle_timeout_s;
+#ifdef POPUP_CONTROLLER_BOARD_SUPPORTS_TWO_STAGE_REMOTE_SLEEP
+    // Apply changed stage timing and profiles from a fresh session on the next sleep.
+    clear_two_stage_sleep_session();
+    s_unqualified_remote_wake_count = 0;
+#endif
+    schedule_next_idle_countdown_log(millis() - s_last_idle_reset_ms);
+    return true;
+}
+
 bool set_idle_time_to_power_off_seconds(uint32_t idle_time_to_power_off_s)
 {
     if (!is_valid_idle_time_to_power_off_seconds_impl(idle_time_to_power_off_s)) {
@@ -350,18 +424,9 @@ bool set_idle_time_to_power_off_seconds(uint32_t idle_time_to_power_off_s)
 
     ensure_power_preferences();
 
-    const size_t bytes_written = s_power_preferences.putUInt(
-        kIdleTimeToPowerOffKey,
-        idle_time_to_power_off_s);
-
-    if (bytes_written != sizeof(uint32_t)) {
-        return false;
-    }
-
-    s_idle_time_to_power_off_s = idle_time_to_power_off_s;
-    s_idle_time_to_power_off_loaded = true;
-    schedule_next_idle_countdown_log(millis() - s_last_idle_reset_ms);
-    return true;
+    PowerConfiguration updated = s_power_configuration;
+    updated.idle_timeout_s = idle_time_to_power_off_s;
+    return save_power_configuration(updated);
 }
 
 bool reset_power_configuration_to_default()
@@ -373,7 +438,8 @@ bool reset_power_configuration_to_default()
         return false;
     }
 
-    s_idle_time_to_power_off_s = config::pins::power::IDLE_TIME_TO_POWER_OFF_S;
+    s_power_configuration = default_power_configuration();
+    s_idle_time_to_power_off_s = s_power_configuration.idle_timeout_s;
     s_idle_time_to_power_off_loaded = true;
     schedule_next_idle_countdown_log(millis() - s_last_idle_reset_ms);
     return true;
@@ -630,13 +696,13 @@ void check_idle_time()
         }
 
         const uint32_t evaluation_ms =
-            config::pins::power::REMOTE_WAKE_EVALUATION_S * 1000u;
+            s_power_configuration.wake_evaluation_s * 1000u;
         if (millis() - s_remote_wake_evaluation_started_ms >= evaluation_ms) {
             if (s_unqualified_remote_wake_count < UINT32_MAX) {
                 ++s_unqualified_remote_wake_count;
             }
             LOG("Remote wake evaluation expired after %lu s without physical input or paired remote; unqualified_wakes=%lu.",
-                static_cast<unsigned long>(config::pins::power::REMOTE_WAKE_EVALUATION_S),
+                static_cast<unsigned long>(s_power_configuration.wake_evaluation_s),
                 static_cast<unsigned long>(s_unqualified_remote_wake_count));
             s_remote_wake_evaluation_active = false;
             enter_deep_sleep();

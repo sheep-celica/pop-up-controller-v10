@@ -26,6 +26,22 @@ The firmware also stores some behavior-related settings, including:
 
 These values are stored in ESP32 non-volatile storage so they survive power cycles.
 
+## Manufacturing Portal Access
+
+The portal always shows the live battery voltage and stored electrical calibration constants. Guided calibration procedures are hidden unless the browser has the manufacturing-access cookie.
+
+Open the following path once from the manufacturing browser to enable those procedures for one year:
+
+`/manufacturing/unlock?key=iKnowWhatImDoing`
+
+The same key is compiled into every board. Because controller portals use the same local origin, the manufacturing browser remains enabled when moving between boards. Open `/manufacturing/lock` to remove the cookie.
+
+The procedure routes and calibration write action verify the cookie server-side. This is an accidental-use barrier for manufacturing tooling, not strong authentication.
+
+### Battery voltage procedure
+
+The manufacturing-only battery voltage page captures the controller's uncorrected voltage alongside a DMM reference reading. Two or more measurements at different voltages calculate the scale and offset with least-squares linear regression. The calculated constants can be adjusted manually before they are saved to NVS.
+
 ## Related Pages
 
 - [Behavior](behavior.md)

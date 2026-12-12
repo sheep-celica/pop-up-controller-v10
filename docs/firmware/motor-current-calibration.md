@@ -2,9 +2,9 @@
 
 The `calibrateMotorCurrent` command measures the Revision E DRV8243 or Revision F DRV8873 IPROPI readout for one or both motor channels. It reports uncalibrated readings; the app supplies the resistor measurement and saves the calculated correction separately.
 
-On Revision E and Revision F bench fixtures, one load may be connected to both RH and LH motor outputs when using only the sequential `calibrateMotorCurrent` and `testMotorCurrent` workflows. Those workflows explicitly coast both channels before each pass, drive only the selected channel, and coast both channels afterward. Do not leave the outputs tied together for normal controller operation. Enable the persisted forced bench-mode lock first so local, switch, remote, diagnostic, and normal serial movement cannot run the outputs through the regular motion path.
+On Revision E and Revision F bench fixtures, one load may be connected to both RH and LH motor outputs when using only the sequential `calibrateMotorCurrent` and `testMotorCurrent` workflows. Those workflows explicitly coast both channels before each pass, drive only the selected channel, and coast both channels afterward. Do not leave the outputs tied together for normal controller operation.
 
-Use `writeForcedBenchMode true`, reboot, and verify `getControllerStatus` reports `BENCH MODE source=forced` before connecting a shared motor or resistor. Use `writeForcedBenchMode false` followed by another reboot to return to voltage-selected behavior.
+Use a supply below 7 V while preparing the fixture and verify `getControllerStatus` reports `BENCH MODE source=low_voltage` before connecting a shared motor or resistor. Raise the supply to the required calibration voltage only when the fixture is ready and no normal movement input can be activated.
 
 ## Bench Setup
 
@@ -61,6 +61,10 @@ To read the currently active corrections:
 ```text
 printMotorCurrentCalibration
 ```
+
+## Wi-Fi portal procedure
+
+Manufacturing-enabled browsers can open **Calibration → Motor current calibration**. The page runs RH and LH independently through the main firmware command queue, displays the uncorrected controller current, and calculates a scale after the DMM voltage is entered. Expected resistance defaults to 4 ohms and test duration defaults to 3000 ms. Both successful channel results are required before the page can save the two scales; portal saves use a fixed zero offset.
 
 The firmware responds with one line per motor:
 
