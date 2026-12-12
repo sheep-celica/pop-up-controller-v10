@@ -1,0 +1,39 @@
+name: Verify Firmware
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  native-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - name: Check documentation links
+        run: python scripts/check_markdown_links.py
+      - name: Run native tests
+        run: platformio test -e native
+
+  firmware-builds:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - pop-up-controller-v10-rev-c
+          - pop-up-controller-v10-rev-e
+          - pop-up-controller-v10-rev-e-esp32-s3
+          - pop-up-controller-v10-rev-f
+          - pop-up-controller-v10-rev-f-esp32-s3
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - name: Build ${{ matrix.environment }}
+        run: platformio run -e "${{ matrix.environment }}"

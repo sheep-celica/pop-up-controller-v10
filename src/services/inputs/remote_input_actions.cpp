@@ -2,6 +2,7 @@
 
 #include <Preferences.h>
 
+#include "config.h"
 #include "services/diagnostics/diagnostics.h"
 #include "services/inputs/logic/light_switch_up.h"
 #include "services/inputs/remote_input_pins.h"
@@ -10,7 +11,6 @@
 #include "services/pop_up_control/pop_up_control.h"
 
 namespace {
-    constexpr char kActionNamespace[] = "remote_action";
     constexpr char kActionKeys[4][3] = {"a", "b", "c", "d"};
     Preferences s_preferences;
     bool s_loaded = false;
@@ -24,7 +24,7 @@ namespace {
     void ensure_loaded()
     {
         if (s_loaded) return;
-        s_preferences.begin(kActionNamespace, false);
+        s_preferences.begin(config::persistence::REMOTE_ACTION_NAMESPACE, false);
         for (uint8_t i = 0; i < 4; ++i) {
             const uint8_t stored = s_preferences.getUChar(
                 kActionKeys[i], static_cast<uint8_t>(s_mapping.actions[i]));

@@ -85,6 +85,16 @@ namespace config
         }
     }
 
+    namespace persistence
+    {
+        constexpr const char* SLEEPY_EYE_NAMESPACE       = "sleepy_cfg";
+        constexpr const char* POP_UP_RUNTIME_NAMESPACE   = "popup_cfg";
+        constexpr const char* POWER_NAMESPACE            = "power_cfg";
+        constexpr const char* REMOTE_INPUT_NAMESPACE     = "remote_in";
+        constexpr const char* REMOTE_ACTION_NAMESPACE    = "remote_action";
+        constexpr const char* REMOTE_RADIO_NAMESPACE     = "remote_radio";
+    }
+
     namespace motors
     {
         namespace drv8243

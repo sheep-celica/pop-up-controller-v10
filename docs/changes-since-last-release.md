@@ -1,10 +1,15 @@
 # Changes Since Last Release
 
-This file tracks unreleased changes on `main` and preserves the recent release history.
+This file tracks changes made after the latest tagged release. Older release history is available through Git tags and GitHub Releases.
 
-Current base release: `v2.2.0` (released 2026-08-18, commit `32be130`)
+Current base release: `v2.5.0`.
 
 ## Unreleased
+
+- Restored the classic Revision F build target by correcting its board-profile path.
+- Removed obsolete production-main backup, PlatformIO boilerplate, and unreferenced legacy verification harnesses.
+- Removed the obsolete first-generation embedded portal script that was no longer served.
+- Replaced completed Wi-Fi and multi-board planning documents with current architecture, behavior, build, and product documentation.
 
 - Added identity-preserving factory reset from the Configuration danger zone and a 10-second light-switch-OFF debug-button hold; reset clears calibration, configuration, runtime history, errors, pairing, and Wi-Fi password while retaining manufacturing data and Wi-Fi ID.
 - Added build-specific ETag revalidation for the portal JavaScript so navigation no longer retransmits the full application script while still refreshing it after firmware updates.

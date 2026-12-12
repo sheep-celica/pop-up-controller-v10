@@ -11,7 +11,6 @@
 #include "services/logging/logging.h"
 
 namespace {
-    constexpr const char* kRemoteInputPinNamespace = "remote_in";
     constexpr const char* kRemoteInput1PinKey = "r1";
     constexpr const char* kRemoteInput2PinKey = "r2";
     constexpr const char* kRemoteInput3PinKey = "r3";
@@ -69,7 +68,7 @@ namespace {
     {
         if (!s_remote_input_pin_preferences_initialized)
         {
-            s_remote_input_pin_preferences.begin(kRemoteInputPinNamespace, false);
+            s_remote_input_pin_preferences.begin(config::persistence::REMOTE_INPUT_NAMESPACE, false);
             s_remote_input_pin_preferences_initialized = true;
         }
 

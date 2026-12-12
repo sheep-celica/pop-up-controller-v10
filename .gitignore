@@ -5,6 +5,7 @@
 .vscode/ipch
 flash_bundle/
 firmware_builds/
+ota_test_output/
 .codex/tools/notify_client.py
 __pycache__/
 plots/

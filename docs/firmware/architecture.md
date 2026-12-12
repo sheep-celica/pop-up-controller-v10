@@ -1,39 +1,60 @@
 # Firmware Architecture
 
-This page is a quick map of where the main firmware pieces live.
+This page describes the current production firmware structure. The project builds one shared codebase for several board profiles; board differences are selected at compile time rather than maintained as separate firmware forks.
 
-## Entry Point
+## Entry Point And Runtime
 
-- [src/main.cpp](../../src/main.cpp): startup flow and main loop
+[src/main.cpp](../../src/main.cpp) is an orchestration layer. `setup()` initializes power and motor-driver safety state first, then serial logging, I2C, remote hardware, I/O expanders, pop-up control, LEDs, inputs, controller mode, temperature sensing, and Wi-Fi.
 
-## Core Areas
+Each `loop()` iteration:
 
-- [include/config.h](../../include/config.h): project-wide configuration and pin assignments
-- [src/services/pop_up_control](../../src/services/pop_up_control): higher-level pop-up control logic
-- [src/services/inputs](../../src/services/inputs): local and remote input handling
-- [src/services/io](../../src/services/io): LEDs, power control, and expander setup
-- [src/services/commands](../../src/services/commands): serial command parsing and handlers
-- [src/services/logging](../../src/services/logging): statistics, error logging, manufacturing data, and logging helpers
-- [src/services/utilities](../../src/services/utilities): helpers such as voltage and temperature reading
-- [src/helpers](../../src/helpers): lower-level hardware helpers such as motor and ADC helpers
+1. refreshes expander state and samples inputs
+2. handles the debug button where supported
+3. restricts shipment-finalization mode to Wi-Fi shutdown and serial commands
+4. updates remote and Wi-Fi services
+5. runs input actions, motion, diagnostics, remote registration, and idle-power handling outside bench mode
+6. updates indicators, statistics, and serial commands
 
-## Board-Aware Structure
+Bench mode still samples inputs and updates status, but it does not execute movement actions.
 
-- [Board-Aware Firmware Architecture](board-aware-firmware-architecture.md): intended structure for supporting multiple board configurations with one shared production `setup()` and `loop()`
-- [Board Revision Multi-Firmware Plan](board-revision-multi-firmware-plan.md): release and build plan for separate board-specific firmware images packaged into one app-consumable archive
+## Board Selection
 
-## Scripts
+[include/board_config.h](../../include/board_config.h) includes exactly one profile from [include/boards](../../include/boards), selected by the PlatformIO environment. A profile owns board identity, pins, electrical polarity, I2C addresses, analog scaling, driver selection, and capability flags.
 
-- [scripts/build_info.py](../../scripts/build_info.py): resolves release metadata from the GitHub release tag, environment overrides, or local fallbacks
-- [scripts/pio_build_info.py](../../scripts/pio_build_info.py): injects the resolved version and build timestamp into the PlatformIO build
-- [scripts/export_flash_bundle.py](../../scripts/export_flash_bundle.py): builds and exports a flashable firmware bundle
+Shared services should branch on capabilities such as `HAS_POWER_LATCH`, `HAS_DEEP_SLEEP_WAKE`, `HAS_FAULT_EXPANDER`, or `HAS_WIFI`. Revision checks belong only in low-level code that must select an incompatible concrete implementation.
 
-## Suggested Reading Order
+Supported build targets are documented in [Build and Flash](build-and-flash.md). Revision F ESP32-S3 is the only production target with Wi-Fi and web OTA enabled; the same public APIs compile as no-ops on targets without those capabilities.
 
-If you are new to the codebase, a good reading order is:
+## Service Boundaries
 
-1. `src/main.cpp`
-2. `include/config.h`
-3. `src/services/pop_up_control`
-4. `src/services/inputs`
-5. `src/services/commands`
+- [src/services/pop_up_control](../../src/services/pop_up_control) owns high-level movement, sleepy-eye behavior, and timing calibration.
+- [src/services/inputs](../../src/services/inputs) samples local and remote inputs and translates them into product actions.
+- [src/services/io](../../src/services/io) owns board-facing I2C, expanders, motors, LEDs, power, and the Revision F remote module.
+- [src/services/diagnostics](../../src/services/diagnostics) owns customer diagnostic modes and persisted diagnostic results.
+- [src/services/logging](../../src/services/logging) owns logs, errors, manufacturing data, and lifetime statistics.
+- [src/services/maintenance](../../src/services/maintenance) owns factory reset and shipment finalization.
+- [src/services/commands](../../src/services/commands) parses serial input and adapts it to service APIs.
+- [src/services/wifi](../../src/services/wifi) owns Wi-Fi policy, identity, captive networking, the web portal, its bounded main-context command queue, and OTA updates.
+- [src/helpers](../../src/helpers) contains lower-level motor, braking, ADC, and pop-up primitives.
+
+Command handlers and portal routes should validate their transport-specific input and format responses, while reusable behavior and persistence remain in the owning service.
+
+## Concurrency
+
+The motor and input loop remains on the Arduino main task. On supported boards, the Wi-Fi service owns radio, DNS, mDNS, and HTTP processing in a background task. Portal reads use service snapshots; mutations that affect controller state are submitted through a bounded command queue and executed from the main firmware context.
+
+OTA is streamed into the inactive application partition. While an update session is active, ordinary restart, shutdown, and sleep paths are inhibited. Target identity, size, upload digest, and flash read-back digest must pass before activation.
+
+## Persistence
+
+Persistent state is intentionally owned by the relevant service rather than by command or portal code. NVS includes settings, calibration, timing tables, statistics, error history, diagnostic results, manufacturing data, remote pairing, power configuration, and Wi-Fi identity/configuration.
+
+Reset behavior is not uniform: factory reset preserves manufacturing data and the stable Wi-Fi ID, shipment finalization preserves selected manufacturing/electrical data, and a full NVS erase removes everything. A full erase must restart directly with `ESP.restart()` because normal reboot and power helpers save state before exiting.
+
+## Release Packaging
+
+[scripts/build_info.py](../../scripts/build_info.py) resolves version metadata, [scripts/pio_build_info.py](../../scripts/pio_build_info.py) injects it into PlatformIO builds, and [scripts/export_flash_bundle.py](../../scripts/export_flash_bundle.py) creates the manifest-driven multi-board release archive. Bundle structure, target selection, OTA validation, and manual recovery are documented in [Build and Flash](build-and-flash.md).
+
+## Verification
+
+All board environments must compile after shared firmware changes. Hardware-independent behavior belongs in the native Unity suite under [test](../../test). Motion, sleep, radio, electrical calibration, and fault behavior still require targeted bench or in-car smoke testing.

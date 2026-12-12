@@ -43,7 +43,7 @@ Useful documentation pages:
 
 ## Hardware Overview
 
-At a high level, the Revision E controller is built around an ESP32-family module and supporting parts that handle motor control, sensing, I/O expansion, power protection, and diagnostics.
+At a high level, the controller is built around an ESP32-family module and supporting parts that handle motor control, sensing, I/O expansion, power protection, and diagnostics. Exact components and capabilities vary by board revision.
 
 Some notable hardware in the current design:
 
@@ -51,12 +51,11 @@ Some notable hardware in the current design:
 - ADS7138 internal I/O expander and ADC for on-board analog and digital signals
 - PCF8574 external expander support for optional remote inputs
 - two TMP112 temperature sensors for ambient and hotspot monitoring
-- dual DRV8243H-Q1 motor drivers with IPROPI current sensing and integrated motor fault reporting
+- DRV8243H-Q1 motor drivers on Revision E or DRV8873H-Q1 motor drivers on Revision F, with IPROPI current sensing and integrated fault reporting
 - TCA6408A fault and diagnostic I/O expander for motor, sensing, illumination, and local-input fault signals
 - LMR51610XQDBVRQ1 step down buck for 3.3V supply
 - TPS1H200AQDGNRQ1 smart switches for illumination and position sensing power
 - LM2903BQDRQ1 comparator for position sensing of both pop-ups
-- 
 - SM8S20CA as the main TVS protection diode
 - PANASONIC EEUFR1V471B as the bulk caps
 
@@ -70,6 +69,15 @@ Some notable behavior:
 - settings such as sleepy-eye safety behavior, remote-input behavior, idle power-off timeout, and calibration values are stored persistently
 - sleepy eye mode and remote inputs are disabled by default when the light-switch isn't OFF. This can be enabled at your own risk using the app
 - serial commands are only processed while the pop-ups are idle
+- Revision F ESP32-S3 provides a local Wi-Fi portal for status, configuration, diagnostics, calibration, and firmware updates
+
+## Wi-Fi Portal
+
+Production Wi-Fi support is available on Revision F ESP32-S3. The controller starts a local access point after the light switch has remained OFF for five seconds and stops it after HEAD or HOLD remains active for three seconds. Bench mode requests Wi-Fi continuously; shipment-finalization mode keeps it disabled.
+
+Connect to the `Pop-up Controller <ID>` network and open `http://controller.local/`. The network is open by default and can be protected with a stored WPA2 password from the portal. The portal is local to the controller and does not provide internet access.
+
+Web firmware updates accept the normal multi-board release ZIP, select the image matching the compiled board ID, and verify its size and SHA-256 digest before activation. See [Build and Flash](docs/firmware/build-and-flash.md#web-firmware-update) for recovery and development workflows.
 
 ## Build From Source
 

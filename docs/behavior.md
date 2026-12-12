@@ -66,6 +66,16 @@ The controller stores settings and calibration data in non-volatile storage, inc
 - statistics
 - manufacturing data
 
+## Wi-Fi Portal
+
+- Wi-Fi and the local web portal are production features of Revision F ESP32-S3; other targets compile the shared service APIs as no-ops
+- in normal vehicle mode, Wi-Fi starts after the light switch remains OFF for 5 seconds
+- Wi-Fi stops after HEAD or HOLD remains active for 3 seconds, and returning to OFF starts a fresh qualification period
+- bench mode requests Wi-Fi continuously, while shipment-finalization mode keeps it off
+- the access point is open by default and can use a persisted 8-to-63-character WPA2 password
+- configuration writes are queued back to the main firmware context instead of directly mutating motor-control state from the network task
+- web firmware update validates the bundle board ID, image size, SHA-256 digest, and flash read-back before restart
+
 ## Serial Communication
 
 - the serial interface runs at `115200` baud

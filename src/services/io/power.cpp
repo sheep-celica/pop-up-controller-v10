@@ -16,7 +16,6 @@
 #include <Preferences.h>
 
 namespace {
-    constexpr const char* kPowerConfigurationNamespace = "power_cfg";
     constexpr const char* kIdleTimeToPowerOffKey = "idle_s";
     constexpr const char* kPowerConfigurationKey = "config_v2";
     constexpr const char* kDeepSleepWakeCountKey = "ds_wakes";
@@ -144,7 +143,7 @@ namespace {
     {
         if (!s_power_preferences_initialized)
         {
-            s_power_preferences.begin(kPowerConfigurationNamespace, false);
+            s_power_preferences.begin(config::persistence::POWER_NAMESPACE, false);
             s_power_preferences_initialized = true;
         }
 

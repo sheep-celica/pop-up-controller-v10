@@ -30,7 +30,7 @@ If you need to get oriented quickly, read these in order:
 - `src/services/utilities`: battery voltage, temperature, controller status, and calibration utilities
 - `docs/`: longer-form documentation split into hardware and firmware topics
 - `scripts/`: version bumping and flash-bundle export helpers
-- `test/`: currently only a placeholder README; there is no real unit test suite yet
+- `test/`: native Unity tests for hardware-independent policy and service logic
 
 ## Runtime Mental Model
 
@@ -63,7 +63,8 @@ If you need to get oriented quickly, read these in order:
   `C:\Users\Sheep\.platformio\penv\Scripts\platformio.exe run -t upload`
 - Useful monitor command:
   `C:\Users\Sheep\.platformio\penv\Scripts\platformio.exe device monitor -b 115200`
-- Since there is no real automated test suite yet, the normal baseline verification is a successful build plus targeted manual or serial smoke testing.
+- Run native tests with `C:\Users\Sheep\.platformio\penv\Scripts\platformio.exe test -e native`.
+- The normal baseline is a successful build of every affected board environment, passing native tests, and targeted manual or serial smoke testing for hardware behavior.
 
 ## Serial Command Workflow
 

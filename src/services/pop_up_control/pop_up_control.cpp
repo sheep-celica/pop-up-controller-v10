@@ -23,12 +23,10 @@ Preferences RH_PREFS;
 Preferences LH_PREFS;
 
 namespace {
-  constexpr const char* kSleepyEyeConfigNamespace = "sleepy_cfg";
   constexpr const char* kAllowSleepyEyeWithHeadlightsKey = "allow_hd";
   constexpr const char* kSleepyEyeModeStateKey = "mode_on";
   constexpr const char* kSleepyEyePositionOverrideEnabledKey = "pos_ovr";
   constexpr const char* kSleepyEyePositionOverrideKey = "pos";
-  constexpr const char* kPopUpRuntimeConfigNamespace = "popup_cfg";
   constexpr const char* kMinStatePersistMsKey = "min_p_ms";
   constexpr const char* kSensingDelayUsKey = "sns_d_us";
   constexpr const char* kTimeoutMsKey = "timeout_ms";
@@ -66,7 +64,7 @@ namespace {
   {
     if (!s_sleepy_eye_config_initialized)
     {
-      s_sleepy_eye_config_preferences.begin(kSleepyEyeConfigNamespace, false);
+      s_sleepy_eye_config_preferences.begin(config::persistence::SLEEPY_EYE_NAMESPACE, false);
       s_sleepy_eye_config_initialized = true;
     }
 
@@ -115,7 +113,7 @@ namespace {
   {
     if (!s_pop_up_runtime_config_initialized)
     {
-      s_pop_up_runtime_config_preferences.begin(kPopUpRuntimeConfigNamespace, false);
+      s_pop_up_runtime_config_preferences.begin(config::persistence::POP_UP_RUNTIME_NAMESPACE, false);
       s_pop_up_runtime_config_initialized = true;
     }
 

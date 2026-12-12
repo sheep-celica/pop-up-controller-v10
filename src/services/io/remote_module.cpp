@@ -96,7 +96,6 @@ namespace {
     constexpr uint8_t kCc1101PktstatusGdo2Mask = 0x04;
     constexpr uint32_t kCc1101CrystalFrequencyHz = 26'000'000u;
     constexpr uint32_t kEv1527TransmitterIdMask = 0x000FFFFFul;
-    constexpr char kRemotePreferencesNamespace[] = "remote_radio";
     constexpr char kPairedRemoteIdKey[] = "ev1527_id";
     constexpr char kRemoteModuleInstalledKey[] = "installed";
 
@@ -533,7 +532,7 @@ void setup_remote_module()
     if (s_radio_connected) {
         s_radio_connected = configure_cc1101_ev1527_receiver();
     }
-    s_preferences_ready = s_remote_preferences.begin(kRemotePreferencesNamespace, false);
+    s_preferences_ready = s_remote_preferences.begin(config::persistence::REMOTE_RADIO_NAMESPACE, false);
     if (s_preferences_ready) {
         s_paired_remote_id =
             s_remote_preferences.getUInt(kPairedRemoteIdKey, 0) & kEv1527TransmitterIdMask;
