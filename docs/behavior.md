@@ -38,6 +38,8 @@ The four logical remote inputs provide:
   `0x4`, `0x2`, and `0x1`
 - held wink buttons may request another wink after the previous movement ends;
   the sleepy-eye toggle is handled once per held press
+- while the controller is awake, only frames from the paired remote extend the
+  idle sleep timeout; raw carrier activity and unpaired frames do not
 - in bench mode, the controller can still detect whether the external expander is connected, but remote inputs stay inactive
 - if the remote expander disconnects after being detected, the firmware logs `REMOTE_EXPANDER_DISCONNECTED` and ignores remote inputs until the next power cycle
 

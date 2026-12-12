@@ -137,6 +137,19 @@ uint16_t PopUpTimingCalibration::get_sample_count(float battery_voltage) const
     return data_.sample_count[decivolt_to_index(deci_volt)];
 }
 
+bool PopUpTimingCalibration::remove_sample(float battery_voltage)
+{
+    const uint16_t deci_volt = voltage_to_decivolt(battery_voltage);
+    if (!is_supported_decivolt(deci_volt)) return false;
+
+    const size_t index = decivolt_to_index(deci_volt);
+    if (data_.sample_count[index] == 0) return false;
+
+    data_.average_down_time_ms[index] = 0;
+    data_.sample_count[index] = 0;
+    return true;
+}
+
 uint32_t PopUpTimingCalibration::get_expected_down_time(float battery_voltage) const
 {
     if (!has_samples()) {

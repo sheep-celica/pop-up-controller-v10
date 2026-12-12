@@ -162,6 +162,28 @@ void process_portal_commands()
                     save_motor_current_calibration(MotorCalibrationScope::RH, command.values_float[0], 0.0f) &&
                     save_motor_current_calibration(MotorCalibrationScope::LH, command.values_float[1], 0.0f);
                 break;
+            case PortalCommandType::SAVE_TIMING_CALIBRATION: {
+                if (command.enabled) {
+                    RH_POP_UP.timing_calibration.clear();
+                    LH_POP_UP.timing_calibration.clear();
+                } else {
+                    constexpr uint8_t bucket_count =
+                        config::pop_up::timing_calibration::MAX_BATTERY_VOLTAGE_DV -
+                        config::pop_up::timing_calibration::MIN_BATTERY_VOLTAGE_DV + 1;
+                    for (uint8_t index = 0; index < bucket_count; ++index) {
+                        const float voltage = static_cast<float>(
+                            config::pop_up::timing_calibration::MIN_BATTERY_VOLTAGE_DV + index) / 10.0f;
+                        if ((command.values64[0] & (UINT64_C(1) << index)) != 0)
+                            (void)RH_POP_UP.timing_calibration.remove_sample(voltage);
+                        if ((command.values64[1] & (UINT64_C(1) << index)) != 0)
+                            (void)LH_POP_UP.timing_calibration.remove_sample(voltage);
+                    }
+                }
+                const bool rh_saved = RH_POP_UP.timing_calibration.save_to_preferences(RH_PREFS);
+                const bool lh_saved = LH_POP_UP.timing_calibration.save_to_preferences(LH_PREFS);
+                saved = rh_saved && lh_saved;
+                break;
+            }
             case PortalCommandType::SET_WIFI_ENABLED:
                 saved = save_wifi_enabled_configuration(command.enabled); break;
             case PortalCommandType::SET_WIFI_PASSWORD:

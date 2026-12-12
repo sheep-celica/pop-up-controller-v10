@@ -28,7 +28,9 @@ These values are stored in ESP32 non-volatile storage so they survive power cycl
 
 ## Manufacturing Portal Access
 
-The portal always shows the live battery voltage and stored electrical calibration constants. Guided calibration procedures are hidden unless the browser has the manufacturing-access cookie.
+The portal always shows the live battery voltage, stored electrical calibration constants, and learned RH/LH pop-up time-to-go-down tables and plot. Guided calibration procedures are hidden unless the browser has the manufacturing-access cookie.
+
+Timing-table row deletions and full-table clearing are staged in the browser. They are written to the controller only after **Save to controller** is selected; refreshing or leaving the page discards unsaved edits.
 
 Open the following path once from the manufacturing browser to enable those procedures for one year:
 

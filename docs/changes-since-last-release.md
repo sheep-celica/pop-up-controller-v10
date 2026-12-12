@@ -11,7 +11,11 @@ Current base release: `v2.5.0`.
 - Removed the obsolete first-generation embedded portal script that was no longer served.
 - Replaced completed Wi-Fi and multi-board planning documents with current architecture, behavior, build, and product documentation.
 
-- Added identity-preserving factory reset from the Configuration danger zone and a 10-second light-switch-OFF debug-button hold; reset clears calibration, configuration, runtime history, errors, pairing, and Wi-Fi password while retaining manufacturing data and Wi-Fi ID.
+- Added identity-preserving factory reset from the Configuration danger zone and a 10-second light-switch-OFF debug-button hold; reset clears pop-up timing calibration, configuration, runtime history, errors, pairing, and Wi-Fi password while retaining battery and motor-current calibration, manufacturing data, and Wi-Fi ID.
+- Moved the RH/LH pop-up time-to-go-down calibration tables and plot from advanced pop-up settings to the Calibration page.
+- Clarified the Wi-Fi disable warning and removed redundant identity-management text from the Wi-Fi settings page.
+- Renamed the portal's Inputs and remote page to Remote inputs, added a raw remote-signal indicator, and limited button highlighting to frames from the paired remote.
+- Fixed the Calibration timing plot, added staged row/table deletion with explicit controller saving, and prevented raw or unpaired remote wake activity from extending the awake idle timeout.
 - Added build-specific ETag revalidation for the portal JavaScript so navigation no longer retransmits the full application script while still refreshing it after firmware updates.
 - Added a manufacturing-only guided motor-current calibration page with independent RH/LH tests, configurable resistance and duration, DMM-based scale calculation, and persisted two-channel saving.
 - Added the manufacturing-only guided battery-voltage calibration page with live readings, removable DMM/controller samples, least-squares A/B calculation, manual adjustment, and persisted saving.

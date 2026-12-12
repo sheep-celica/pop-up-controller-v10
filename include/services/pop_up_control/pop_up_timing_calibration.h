@@ -37,6 +37,10 @@ public:
     // Returns how many samples contributed to the exact bucket.
     uint16_t get_sample_count(float battery_voltage) const;
 
+    // Remove the exact quantized voltage bucket. Returns false if the voltage
+    // is outside the supported range or the bucket was already empty.
+    bool remove_sample(float battery_voltage);
+
     // Returns the exact bucket if present, otherwise interpolates between
     // the nearest lower and upper populated buckets. Returns the configured
     // default time if no calibration data exists yet.

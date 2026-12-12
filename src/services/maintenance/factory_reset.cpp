@@ -6,6 +6,7 @@
 #include <nvs_flash.h>
 
 #include "config.h"
+#include "services/utilities/utilities.h"
 #include "services/logging/logging.h"
 #include "services/wifi/wifi_service.h"
 
@@ -19,6 +20,19 @@ namespace {
         char car_model[40] = {};
         char manufacture_date[32] = {};
         char initial_firmware[24] = {};
+        bool battery_calibrated = false;
+        float battery_a = 1.0f;
+        float battery_b = 0.0f;
+#if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
+        bool rh_current_scale_stored = false;
+        bool rh_current_offset_stored = false;
+        bool lh_current_scale_stored = false;
+        bool lh_current_offset_stored = false;
+        float rh_current_scale = 1.0f;
+        float rh_current_offset_a = 0.0f;
+        float lh_current_scale = 1.0f;
+        float lh_current_offset_a = 0.0f;
+#endif
     };
 
     void copy_text(char* destination, size_t size, const char* source)
@@ -51,6 +65,27 @@ namespace {
         copy_text(preserved.car_model, sizeof(preserved.car_model), manufacturing.car_model);
         copy_text(preserved.manufacture_date, sizeof(preserved.manufacture_date), manufacturing.manufacture_date);
         copy_text(preserved.initial_firmware, sizeof(preserved.initial_firmware), manufacturing.initial_fw_version);
+
+        preserved.battery_calibrated = get_battery_voltage_calibration(
+            preserved.battery_a,
+            preserved.battery_b);
+
+#if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
+        Preferences motor_calibration;
+        if (motor_calibration.begin(
+                config::motors::drv8243::CURRENT_CALIBRATION_NAMESPACE,
+                true)) {
+            preserved.rh_current_scale_stored = motor_calibration.isKey(config::motors::drv8243::RH_CURRENT_SCALE_KEY);
+            preserved.rh_current_offset_stored = motor_calibration.isKey(config::motors::drv8243::RH_CURRENT_OFFSET_KEY);
+            preserved.lh_current_scale_stored = motor_calibration.isKey(config::motors::drv8243::LH_CURRENT_SCALE_KEY);
+            preserved.lh_current_offset_stored = motor_calibration.isKey(config::motors::drv8243::LH_CURRENT_OFFSET_KEY);
+            preserved.rh_current_scale = motor_calibration.getFloat(config::motors::drv8243::RH_CURRENT_SCALE_KEY, 1.0f);
+            preserved.rh_current_offset_a = motor_calibration.getFloat(config::motors::drv8243::RH_CURRENT_OFFSET_KEY, 0.0f);
+            preserved.lh_current_scale = motor_calibration.getFloat(config::motors::drv8243::LH_CURRENT_SCALE_KEY, 1.0f);
+            preserved.lh_current_offset_a = motor_calibration.getFloat(config::motors::drv8243::LH_CURRENT_OFFSET_KEY, 0.0f);
+            motor_calibration.end();
+        }
+#endif
         return true;
     }
 
@@ -83,7 +118,53 @@ namespace {
             manufacturing_ok = manufacturing.putBool("mfg_lock", true) == sizeof(bool) && manufacturing_ok;
         }
         manufacturing.end();
-        return wifi_ok && manufacturing_ok;
+        bool calibration_ok = true;
+        if (preserved.battery_calibrated) {
+            Preferences battery_calibration;
+            if (!battery_calibration.begin(config::utilities::CALIBRATION_NAMESPACE, false)) return false;
+            calibration_ok =
+                battery_calibration.putFloat(
+                    config::utilities::calibration_keys::BAT_VOLTAGE_CONSTANT_A,
+                    preserved.battery_a) == sizeof(float) &&
+                battery_calibration.putFloat(
+                    config::utilities::calibration_keys::BAT_VOLTAGE_CONSTANT_B,
+                    preserved.battery_b) == sizeof(float);
+            battery_calibration.end();
+        }
+
+#if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
+        const bool has_motor_calibration =
+            preserved.rh_current_scale_stored || preserved.rh_current_offset_stored ||
+            preserved.lh_current_scale_stored || preserved.lh_current_offset_stored;
+        if (has_motor_calibration) {
+            Preferences motor_calibration;
+            if (!motor_calibration.begin(
+                    config::motors::drv8243::CURRENT_CALIBRATION_NAMESPACE,
+                    false)) return false;
+            if (preserved.rh_current_scale_stored) {
+                calibration_ok = motor_calibration.putFloat(
+                    config::motors::drv8243::RH_CURRENT_SCALE_KEY,
+                    preserved.rh_current_scale) == sizeof(float) && calibration_ok;
+            }
+            if (preserved.rh_current_offset_stored) {
+                calibration_ok = motor_calibration.putFloat(
+                    config::motors::drv8243::RH_CURRENT_OFFSET_KEY,
+                    preserved.rh_current_offset_a) == sizeof(float) && calibration_ok;
+            }
+            if (preserved.lh_current_scale_stored) {
+                calibration_ok = motor_calibration.putFloat(
+                    config::motors::drv8243::LH_CURRENT_SCALE_KEY,
+                    preserved.lh_current_scale) == sizeof(float) && calibration_ok;
+            }
+            if (preserved.lh_current_offset_stored) {
+                calibration_ok = motor_calibration.putFloat(
+                    config::motors::drv8243::LH_CURRENT_OFFSET_KEY,
+                    preserved.lh_current_offset_a) == sizeof(float) && calibration_ok;
+            }
+            motor_calibration.end();
+        }
+#endif
+        return wifi_ok && manufacturing_ok && calibration_ok;
     }
 }
 
@@ -92,7 +173,7 @@ bool factory_reset_controller()
     PreservedIdentity preserved;
     if (!capture_identity(preserved)) return false;
 
-    LOG("Factory reset: erasing controller settings while preserving identity.");
+    LOG("Factory reset: erasing controller settings while preserving identity and electrical calibration.");
     const esp_err_t deinit_result = nvs_flash_deinit();
     if (deinit_result != ESP_OK && deinit_result != ESP_ERR_NVS_NOT_INITIALIZED) {
         LOG("Factory reset failed: NVS deinit returned %ld.", static_cast<long>(deinit_result));

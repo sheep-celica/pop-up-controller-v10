@@ -828,6 +828,49 @@ namespace
         s_http.send(202, "application/json", "{\"accepted\":true}");
     }
 
+    bool parse_timing_deletions(const String& value, uint64_t& mask)
+    {
+        mask = 0;
+        if (value.isEmpty()) return true;
+
+        int start = 0;
+        while (start < value.length()) {
+            const int separator = value.indexOf(',', start);
+            const int end = separator < 0 ? value.length() : separator;
+            const String token = value.substring(start, end);
+            if (token.isEmpty()) return false;
+            for (unsigned int i = 0; i < token.length(); ++i) {
+                if (!isDigit(token[i])) return false;
+            }
+            const long decivolt = token.toInt();
+            if (decivolt < config::pop_up::timing_calibration::MIN_BATTERY_VOLTAGE_DV ||
+                decivolt > config::pop_up::timing_calibration::MAX_BATTERY_VOLTAGE_DV) return false;
+            mask |= UINT64_C(1) << static_cast<uint8_t>(
+                decivolt - config::pop_up::timing_calibration::MIN_BATTERY_VOLTAGE_DV);
+            if (separator < 0) break;
+            start = separator + 1;
+        }
+        return true;
+    }
+
+    void save_timing_calibration_from_portal()
+    {
+        PortalCommand command{};
+        command.type = PortalCommandType::SAVE_TIMING_CALIBRATION;
+        command.enabled = s_http.arg("clear_all") == "true";
+        if (!command.enabled &&
+            (!parse_timing_deletions(s_http.arg("rh_delete"), command.values64[0]) ||
+             !parse_timing_deletions(s_http.arg("lh_delete"), command.values64[1]))) {
+            s_http.send(400, "application/json", "{\"error\":\"Invalid timing calibration deletion list\"}");
+            return;
+        }
+        if (!enqueue_portal_command(command)) {
+            s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}");
+            return;
+        }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
+    }
+
 #if POPUP_CONTROLLER_FEATURE_WEB_OTA
     bool parse_size_argument(size_t& result)
     {
@@ -932,6 +975,7 @@ namespace
         s_http.on("/assets/config-v1.css", HTTP_GET, [] {
             String css(portal_assets::CONFIG_CSS);
             css += portal_assets::CONFIG_POPUP_CSS;
+            css += portal_assets::CONFIG_TIMING_CSS;
             css += portal_assets::CONFIG_DEMO_CSS;
             s_http.sendHeader("Cache-Control", "public, max-age=3600");
             s_http.send(200, "text/css; charset=utf-8", css);
@@ -966,6 +1010,7 @@ namespace
         s_http.on("/api/calibration/motor-current", HTTP_GET, send_motor_current_calibration);
         s_http.on("/api/calibration/motor-current/test", HTTP_POST, start_motor_current_calibration);
         s_http.on("/api/calibration/motor-current/save", HTTP_POST, save_motor_current_calibration_from_portal);
+        s_http.on("/api/calibration/timing/save", HTTP_POST, save_timing_calibration_from_portal);
         s_http.on("/api/remote", HTTP_GET, send_remote_status);
         s_http.on("/api/remote/pair", HTTP_POST, start_remote_pairing);
 #if POPUP_CONTROLLER_FEATURE_WEB_OTA

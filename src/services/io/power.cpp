@@ -34,6 +34,7 @@ namespace {
     PowerConfiguration s_power_configuration{};
     uint32_t s_deep_sleep_wake_count = 0;
     uint32_t s_last_idle_reset_ms = 0;
+    uint32_t s_last_idle_paired_remote_frame_count = 0;
     uint32_t s_next_idle_countdown_log_s = 0;
     bool s_power_off_requested = false;
     bool s_power_latch_unsupported_logged = false;
@@ -202,16 +203,6 @@ namespace {
         // Light-switch lines are wired active-low: LOW means pressed/active.
         return digitalRead(config::pins::LIGHT_SWITCH_UP_PIN) == LOW ||
                digitalRead(config::pins::LIGHT_SWITCH_HOLD_PIN) == LOW;
-    }
-
-    bool is_deep_sleep_wake_line_active_raw()
-    {
-        if (!config::features::HAS_DEEP_SLEEP_WAKE ||
-            config::pins::power::DEEP_SLEEP_WAKE_PIN == GPIO_NUM_NC) {
-            return false;
-        }
-
-        return digitalRead(config::pins::power::DEEP_SLEEP_WAKE_PIN) == LOW;
     }
 
     void save_pop_up_timing_calibrations_before_power_off()
@@ -725,7 +716,17 @@ void check_idle_time()
 
     if (config::features::HAS_DEEP_SLEEP_WAKE)
     {
-        if (is_deep_sleep_wake_line_active_raw() || !are_pop_ups_idle_or_timed_out()) {
+        const uint32_t paired_remote_frame_count = get_paired_remote_frame_count();
+        const bool paired_remote_activity =
+            paired_remote_frame_count != s_last_idle_paired_remote_frame_count;
+        s_last_idle_paired_remote_frame_count = paired_remote_frame_count;
+
+        // The shared hardware wake line also carries raw CC1101 carrier
+        // activity, which can pulse from noise or unpaired transmitters. Once
+        // awake, qualify activity in firmware instead: stable local inputs,
+        // accepted frames from the paired remote, or active pop-up movement.
+        if (inputs_manager.any_input_active() || paired_remote_activity ||
+            !are_pop_ups_idle_or_timed_out()) {
             reset_idle_time();
             return;
         }

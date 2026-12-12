@@ -16,7 +16,7 @@ const char APP_JS_V2[] = R"JS((function () {
     diagnostics: "Diagnostics",
     firmware: "Firmware update",
     "configuration-pop-up": "Pop-up behavior",
-    "configuration-inputs": "Inputs and remote",
+    "configuration-inputs": "Remote inputs",
     "configuration-safety": "Safety",
     "configuration-power": "Power",
     "configuration-calibration": "Calibration",
@@ -202,14 +202,14 @@ const char APP_JS_V2[] = R"JS((function () {
       wifi: '<svg viewBox="0 0 24 24"><path d="M5 10.5a12 12 0 0 1 14 0M8 13.5a7.5 7.5 0 0 1 8 0M10.8 16.4a3.3 3.3 0 0 1 2.4 0"/><circle class="config-icon-fill" cx="12" cy="19" r="1"/></svg>'
     };
     var chevron = '<svg class="config-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
-    var areas = [["pop-up", "Pop-up behavior", "Sleepy-eyes behavior and position"], ["inputs", "Inputs and remote", "Remote mappings and headlight behavior"],
+    var areas = [["pop-up", "Pop-up behavior", "Sleepy-eyes behavior and position"], ["inputs", "Remote inputs", "Remote mappings and headlight behavior"],
       ["safety", "Safety", "Movement protections and safety overrides"], ["power", "Power", "Controller and remote sleep timing"],
       ["calibration", "Calibration", "Battery and current readout calibrations"], ["wifi", "Wi-Fi", "Identity and radio status"]];
     var navigation = '<nav class="config-nav-list" aria-label="Configuration areas">' + areas.map(function (area) {
       return '<a class="config-nav-item" href="/configuration-' + area[0] + '"><span class="config-icon-tile" aria-hidden="true">' + icons[area[0]] + '</span><span class="config-item-copy"><strong>' + area[1] + '</strong><small>' + area[2] + '</small></span>' + chevron + '</a>';
     }).join("") + '</nav>';
-    var danger = '<section class="factory-reset-zone" aria-labelledby="factory-reset-title"><h2 id="factory-reset-title">Danger zone</h2><div><span><strong>Factory reset controller</strong><small>Reset calibration, settings, statistics and errors while preserving controller identity.</small></span><button class="button danger" id="factory-reset-open" type="button">Factory reset</button></div></section>' +
-      '<dialog id="factory-reset-dialog"><form method="dialog"><h2>Factory reset controller?</h2><p>Battery, motor-current and timing calibration, configuration, statistics, errors, diagnostics, remote pairing and the Wi-Fi password will be cleared. Manufacturing and Wi-Fi identity will be preserved.</p><label class="field"><span>Type RESET to continue</span><input id="factory-reset-confirmation" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button danger" id="factory-reset-confirm" value="default" type="button" disabled>Factory reset</button></div></form></dialog>';
+    var danger = '<section class="factory-reset-zone" aria-labelledby="factory-reset-title"><h2 id="factory-reset-title">Danger zone</h2><div><span><strong>Factory reset controller</strong><small>Reset settings, timing calibration, statistics and errors while preserving identity and electrical calibration.</small></span><button class="button danger" id="factory-reset-open" type="button">Factory reset</button></div></section>' +
+      '<dialog id="factory-reset-dialog"><form method="dialog"><h2>Factory reset controller?</h2><p>Pop-up timing calibration, configuration, statistics, errors, diagnostics, remote pairing and the Wi-Fi password will be cleared. Battery and motor-current calibration, manufacturing data and Wi-Fi identity will be preserved.</p><label class="field"><span>Type RESET to continue</span><input id="factory-reset-confirmation" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button danger" id="factory-reset-confirm" value="default" type="button" disabled>Factory reset</button></div></form></dialog>';
     return navigation + danger;
   }
 
@@ -238,7 +238,8 @@ const char APP_JS_V2[] = R"JS((function () {
   function remoteConfiguration(data) {
     var actions = data.remote_actions || [1, 2, 3, 4];
     var keys = "ABCD".split("").map(function (letter, index) { return '<span class="remote-key remote-key-' + (index + 1) + '" data-remote-key="' + (index + 1) + '">' + letter + '</span>'; }).join("");
-    return '<div class="remote-layout"><div class="remote-preview" aria-label="Four-button remote control"><div class="remote-signal" id="remote-signal" aria-label="Signal received">)))</div><div class="remote-body">' + keys + '<div class="remote-id">REMOTE ID<br><strong id="remote-id">Checking...</strong></div></div><div class="remote-state" id="remote-state">Checking receiver...</div><button class="button" id="pair-remote" type="button" disabled>Pair remote</button></div><div class="remote-mappings"><h3>Button assignments</h3>' + actions.map(function (action, index) { return remoteActionSelect(index, action); }).join("") + '</div></div>' +
+    return '<div class="remote-layout"><div class="remote-preview" aria-label="Four-button remote control"><div class="remote-body">' + keys + '<div class="remote-id">REMOTE ID<br><strong id="remote-id">Checking...</strong></div></div><div class="remote-state" id="remote-state">Checking receiver...</div><button class="button" id="pair-remote" type="button" disabled>Pair remote</button></div><div class="remote-mappings"><h3>Button assignments</h3>' + actions.map(function (action, index) { return remoteActionSelect(index, action); }).join("") +
+      '<section class="remote-signals" aria-labelledby="remote-signals-title"><h3 id="remote-signals-title">Signals</h3><div class="remote-signal-row"><span>Remote signal presence</span><span class="remote-signal-indicator" id="remote-signal" role="status" aria-label="No remote signal"></span></div><p>If this section is active, but none of the buttons light up, it means that an unpaired remote is transmitting signal.</p></section></div></div>' +
       '<dialog id="pair-confirm"><h2>Pair a new remote?</h2><p>Mapping a new remote will clear the old remote mapping. Continue?</p><div class="dialog-actions"><button class="button ghost" data-pair-cancel type="button">Cancel</button><button class="button primary" data-pair-next type="button">Next</button></div></dialog>' +
       '<dialog id="pair-progress"><h2>Pairing remote</h2><p>Aim the remote at the controller and start holding any of its 4 buttons.</p><div class="pair-countdown"><strong id="pair-seconds">15</strong><span>seconds remaining</span></div></dialog>' +
       '<dialog id="pair-timeout"><h2>Pairing timed out</h2><p>No remote was found.</p><div class="dialog-actions"><button class="button primary" data-pair-ok type="button">OK</button></div></dialog>';
@@ -258,13 +259,13 @@ const char APP_JS_V2[] = R"JS((function () {
     return html + '</div></fieldset>';
   }
 
-  function popUpTimingTable(title, points) {
+  function popUpTimingTable(side, title, points) {
     var rows = (points || []).map(function (point) {
       return '<tr><td>' + Number(point.voltage_v).toFixed(1) + ' V</td><td>' + number(point.samples) +
-        '</td><td>' + number(point.down_time_ms) + ' ms</td></tr>';
+        '</td><td>' + number(point.down_time_ms) + ' ms</td><td><button class="timing-delete-row" type="button" data-timing-side="' + side + '" data-timing-dv="' + Math.round(Number(point.voltage_v) * 10) + '" aria-label="Delete ' + title + ' ' + Number(point.voltage_v).toFixed(1) + ' V row">&times;</button></td></tr>';
     }).join("");
-    if (!rows) rows = '<tr><td colspan="3" class="timing-empty">No samples</td></tr>';
-    return '<div class="timing-table-wrap"><table><caption>' + title + '</caption><thead><tr><th>Voltage</th><th>Samples</th><th>Time to go down</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    if (!rows) rows = '<tr><td colspan="4" class="timing-empty">No samples</td></tr>';
+    return '<div class="timing-table-wrap"><table data-timing-side="' + side + '"><caption>' + title + '</caption><thead><tr><th>Voltage</th><th>Samples</th><th>Time to go down</th><th aria-label="Delete row"></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
 
   function popUpConfiguration(data) {
@@ -275,8 +276,7 @@ const char APP_JS_V2[] = R"JS((function () {
       input("off_delay_ms", "Stable OFF delay (100-5000 ms)", data.light_switch_off_delay_ms, "number", 100, 5000, 1) +
       input("sensing_debounce_ms", "Pop-up sensing de-bounce time (0-50 ms)", data.sensing_debounce_ms, "number", 0, 50, 1) +
       input("sensing_delay_us", "Pop-up sensing multiplex delay (0-5000 µs)", data.sensing_delay_us, "number", 0, 5000, 1) +
-      '<div class="advanced-section timing-section"><h3>Pop-up timing table</h3><div class="timing-grid">' + popUpTimingTable("RH pop-up", data.rh_timing) + popUpTimingTable("LH pop-up", data.lh_timing) + '</div>' +
-      '<figure class="timing-chart"><div class="chart-header"><strong>Time to go down vs. voltage</strong><span><i class="chart-dot rh"></i>RH pop-up <i class="chart-dot lh"></i>LH pop-up</span></div><svg id="timing-chart" viewBox="0 0 680 260" role="img" aria-label="Pop-up lowering time by battery voltage"></svg></figure><small class="read-only-note">Stored calibration data · Read-only</small></div></div></section>' +
+      '</div></section>' +
       '<dialog id="advanced-warning"><h2>Advanced settings</h2><p>This section is not intended for regular users. Contact <a href="mailto:sheep.celica@gmail.com">sheep.celica@gmail.com</a> before changing these settings.</p><div class="dialog-actions"><button class="button ghost" data-advanced-cancel type="button">Cancel</button><button class="button primary" data-advanced-confirm type="button">Continue</button></div></dialog>';
     return '<form id="configuration-form" class="demo-config-form popup-config-form" data-action="sleepy"><section class="panel popup-main-panel" aria-label="Pop-up behavior settings">' + basics + '</section>' + advanced + '<button class="button primary wide" type="submit">Save configuration</button></form>';
   }
@@ -297,13 +297,13 @@ const char APP_JS_V2[] = R"JS((function () {
   function wifiConfiguration(data) {
     var body = '<div class="wifi-setting">' + checkbox("wifi_enabled", "Enable Wi-Fi portal", data.wifi_enabled !== false) +
       '<p class="wifi-description">Allows access to the controller\'s web interface.</p><p class="wifi-off-note" id="wifi-off-note" hidden>Wi-Fi will be disabled after the controller restarts.</p></div>' +
-      '<p class="wifi-identity-caption">The unique Wi-Fi identity is managed by the controller.</p><dl class="wifi-identity"><div><dt>SSID</dt><dd>' + escapeHtml(data.ssid || "Pop-up Controller") +
+      '<dl class="wifi-identity"><div><dt>SSID</dt><dd>' + escapeHtml(data.ssid || "Pop-up Controller") +
       '</dd></div><div><dt>Hostname</dt><dd>controller.local</dd></div></dl>' +
       '<div class="wifi-password-setting"><label for="wifi-password"><strong>Wi-Fi password</strong></label><p>Set a new password for the controller\'s Wi-Fi network.</p>' +
       '<div class="wifi-password-field"><input id="wifi-password" name="wifi_password" type="password" placeholder="Enter new password" autocomplete="new-password" autocapitalize="none" spellcheck="false" minlength="8" maxlength="63" aria-describedby="wifi-password-hint">' +
       '<button class="wifi-reveal" id="wifi-reveal" type="button" aria-label="Show password" aria-pressed="false" title="Show password"><span aria-hidden="true">◉</span></button></div>' +
       '<small id="wifi-password-hint">8-63 printable ASCII characters. Leave empty to keep the current password.</small></div>';
-    return '<form id="configuration-form" class="demo-config-form wifi-config-form" data-action="wifi"><section class="panel wifi-main-panel" aria-label="Wi-Fi settings">' + body + '</section><button class="button primary wide" type="submit">Save configuration</button></form>' + confirmationDialog("wifi-warning", "Disable Wi-Fi portal?", "After the controller restarts, the portal can only be restored through the wired service connection or by erasing the controller settings.", "Disable Wi-Fi");
+    return '<form id="configuration-form" class="demo-config-form wifi-config-form" data-action="wifi"><section class="panel wifi-main-panel" aria-label="Wi-Fi settings">' + body + '</section><button class="button primary wide" type="submit">Save configuration</button></form>' + confirmationDialog("wifi-warning", "Disable Wi-Fi portal?", "The Wi-Fi will be disabled after next reboot. The only way to enable it will be to factory reset the controller by holding down the debug button for over 10 seconds.", "Disable Wi-Fi");
   }
 
   function powerConfiguration(data) {
@@ -372,7 +372,11 @@ const char APP_JS_V2[] = R"JS((function () {
       '<th scope="col">A / Scale</th><th scope="col">B / Offset</th></tr></thead><tbody><tr><th scope="row">Battery voltage</th><td>' + fixed(data.battery_a) +
       '</td><td>' + fixed(data.battery_b) + '</td></tr><tr><th scope="row">RH pop-up</th><td>' + fixed(data.rh_current_scale) + '</td><td>' +
       fixed(data.rh_current_offset_a) + '</td></tr><tr><th scope="row">LH pop-up</th><td>' + fixed(data.lh_current_scale) + '</td><td>' +
-      fixed(data.lh_current_offset_a) + '</td></tr></tbody></table></div></section>' + procedures + '</div>';
+      fixed(data.lh_current_offset_a) + '</td></tr></tbody></table></div></section>' +
+      '<section class="calibration-section timing-section" aria-labelledby="timing-calibration-title"><h2 id="timing-calibration-title">Pop-up time-to-go-down calibration</h2><div class="timing-grid">' + popUpTimingTable("rh", "RH pop-up", data.rh_timing) + popUpTimingTable("lh", "LH pop-up", data.lh_timing) + '</div>' +
+      '<figure class="timing-chart"><div class="chart-header"><strong>Time to go down vs. voltage</strong><span><i class="chart-dot rh"></i>RH pop-up <i class="chart-dot lh"></i>LH pop-up</span></div><svg id="timing-chart" viewBox="0 0 680 260" role="img" aria-label="Pop-up lowering time by battery voltage"></svg></figure>' +
+      '<div class="timing-actions"><button class="button danger" id="timing-clear" type="button">Clear tables</button><button class="button primary" id="timing-save" type="button" disabled>Save to controller</button></div><p class="battery-cal-notice" id="timing-save-notice" role="status" hidden></p></section>' +
+      '<dialog id="timing-clear-confirm"><h2>Clear timing calibration?</h2><p>Are you sure you want to clear the timing calibration tables? Sleepy eyes may appear to be out of sync until the tables fill up again.</p><div class="dialog-actions"><button class="button ghost" data-timing-clear-cancel type="button">Cancel</button><button class="button danger" data-timing-clear-confirm type="button">Clear tables</button></div></dialog>' + procedures + '</div>';
   }
 
   function renderBatteryVoltageCalibration(data) {
@@ -482,10 +486,12 @@ const char APP_JS_V2[] = R"JS((function () {
     var svg = document.getElementById("timing-chart");
     if (!svg) return;
     var ns = "http://www.w3.org/2000/svg";
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
     var tables = Array.prototype.slice.call(document.querySelectorAll(".timing-section table"));
     var series = tables.map(function (table, index) { return { cls: index ? "lh" : "rh", name: table.caption.textContent, points: Array.prototype.slice.call(table.tBodies[0].rows).map(function (row) { return { v: parseFloat(row.cells[0].textContent), ms: parseFloat(row.cells[2].textContent) }; }).filter(function (point) { return isFinite(point.v) && isFinite(point.ms); }) }; });
     var all = [].concat.apply([], series.map(function (item) { return item.points; }));
     if (!all.length) { svg.setAttribute("hidden", ""); return; }
+    svg.removeAttribute("hidden");
     var W = 680, H = 260, L = 62, R = 22, T = 14, B = 46;
     var xMin = Math.floor((Math.min.apply(null, all.map(function (p) { return p.v; })) - 0.1) * 2) / 2;
     var xMax = Math.ceil((Math.max.apply(null, all.map(function (p) { return p.v; })) + 0.1) * 2) / 2;
@@ -502,6 +508,61 @@ const char APP_JS_V2[] = R"JS((function () {
     add("path", { d:"M"+L+" "+T+"V"+(H-B)+"H"+(W-R), class:"chart-axis", fill:"none" });
     add("text", { x:(L+W-R)/2, y:H-4, "text-anchor":"middle", class:"chart-label" }, "Voltage (V)");
     series.forEach(function (item) { item.points.forEach(function (point) { var circle = add("circle", { cx:x(point.v), cy:y(point.ms), r:5, class:"chart-point "+item.cls }); var title = document.createElementNS(ns, "title"); title.textContent = item.name+": "+point.v.toFixed(1)+" V · "+point.ms+" ms"; circle.appendChild(title); }); });
+  }
+
+  function bindTimingCalibration() {
+    var section = document.querySelector(".timing-section");
+    var clearButton = document.getElementById("timing-clear");
+    var saveButton = document.getElementById("timing-save");
+    var dialog = document.getElementById("timing-clear-confirm");
+    var notice = document.getElementById("timing-save-notice");
+    if (!section || !clearButton || !saveButton || !dialog || !notice) return;
+    var deletions = { rh: [], lh: [] };
+    var clearAll = false;
+    function showNotice(message, error) { notice.textContent = message; notice.classList.toggle("error", !!error); notice.hidden = !message; }
+    function markDirty() { saveButton.disabled = false; showNotice(""); }
+    function ensureEmptyRow(table) {
+      if (table.tBodies[0].rows.length) return;
+      table.tBodies[0].innerHTML = '<tr><td colspan="4" class="timing-empty">No samples</td></tr>';
+    }
+    section.addEventListener("click", function (event) {
+      var button = event.target.closest(".timing-delete-row");
+      if (!button) return;
+      var side = button.getAttribute("data-timing-side");
+      var decivolt = Number(button.getAttribute("data-timing-dv"));
+      if (deletions[side].indexOf(decivolt) < 0) deletions[side].push(decivolt);
+      var table = button.closest("table");
+      button.closest("tr").remove();
+      ensureEmptyRow(table);
+      markDirty();
+      drawTimingChart();
+    });
+    clearButton.addEventListener("click", function () { dialog.showModal(); });
+    dialog.querySelector("[data-timing-clear-cancel]").addEventListener("click", function () { dialog.close(); });
+    dialog.querySelector("[data-timing-clear-confirm]").addEventListener("click", function () {
+      dialog.close();
+      clearAll = true;
+      section.querySelectorAll("table").forEach(function (table) { table.tBodies[0].innerHTML = ""; ensureEmptyRow(table); });
+      markDirty();
+      drawTimingChart();
+    });
+    saveButton.addEventListener("click", function () {
+      saveButton.disabled = true;
+      clearButton.disabled = true;
+      var body = new URLSearchParams();
+      body.set("clear_all", String(clearAll));
+      body.set("rh_delete", deletions.rh.join(","));
+      body.set("lh_delete", deletions.lh.join(","));
+      fetch("/api/calibration/timing/save", { method: "POST", body: body, cache: "no-store" }).then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        showNotice("Timing calibration changes accepted. The controller is saving them.");
+        window.setTimeout(function () { window.location.reload(); }, 500);
+      }).catch(function () {
+        showNotice("Could not save timing calibration changes.", true);
+        saveButton.disabled = false;
+        clearButton.disabled = false;
+      });
+    });
   }
 
   function enhanceNumberInputs(form) {
@@ -539,6 +600,8 @@ const char APP_JS_V2[] = R"JS((function () {
   }
 
   function bindConfigurationForm() {
+    drawTimingChart();
+    if (page === "configuration-calibration") bindTimingCalibration();
     var form = document.getElementById("configuration-form");
     if (!form) return;
     enhanceNumberInputs(form);
@@ -683,18 +746,19 @@ const char APP_JS_V2[] = R"JS((function () {
     timeout.querySelector("[data-pair-ok]").addEventListener("click", function () { timeout.close(); });
     progress.addEventListener("cancel", function (event) { event.preventDefault(); });
 
-    function flash(button) {
+    function flash(button, paired) {
       window.clearTimeout(flashTimer);
       document.getElementById("remote-signal").classList.add("active");
-      document.querySelectorAll("[data-remote-key]").forEach(function (key) { key.classList.toggle("active", Number(key.getAttribute("data-remote-key")) === button); });
-      flashTimer = window.setTimeout(function () { document.getElementById("remote-signal").classList.remove("active"); document.querySelectorAll("[data-remote-key]").forEach(function (key) { key.classList.remove("active"); }); }, 600);
+      document.getElementById("remote-signal").setAttribute("aria-label", "Remote signal received");
+      document.querySelectorAll("[data-remote-key]").forEach(function (key) { key.classList.toggle("active", paired && Number(key.getAttribute("data-remote-key")) === button); });
+      flashTimer = window.setTimeout(function () { document.getElementById("remote-signal").classList.remove("active"); document.getElementById("remote-signal").setAttribute("aria-label", "No remote signal"); document.querySelectorAll("[data-remote-key]").forEach(function (key) { key.classList.remove("active"); }); }, 600);
     }
     function poll() {
       request("/api/remote").then(function (status) {
         pairButton.disabled = !status.connected || status.pairing_state === "waiting";
         document.getElementById("remote-state").textContent = status.connected ? (status.paired ? "Paired" : "No remote paired") : "Receiver unavailable";
         document.getElementById("remote-id").textContent = status.paired ? "0x" + Number(status.remote_id).toString(16).toUpperCase().padStart(5, "0") : "Not paired";
-        if (sequence !== null && status.frame_sequence !== sequence && status.last_button >= 1 && status.last_button <= 4) flash(status.last_button);
+        if (sequence !== null && status.frame_sequence !== sequence) flash(status.last_button, status.last_frame_paired && status.last_button >= 1 && status.last_button <= 4);
         sequence = status.frame_sequence;
         latestPairingAttempt = status.pairing_attempt;
         if (progress.open) {
