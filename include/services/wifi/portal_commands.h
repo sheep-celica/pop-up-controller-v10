@@ -26,6 +26,7 @@ enum class PortalCommandType : uint8_t
     SET_WIFI_PASSWORD,
     CLEAR_ERRORS,
     FACTORY_RESET,
+    FINALIZE_FOR_SHIPMENT,
 };
 
 enum class PortalMotorCalibrationStatus : uint8_t

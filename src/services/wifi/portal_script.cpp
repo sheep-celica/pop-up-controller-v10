@@ -228,7 +228,7 @@ const char APP_JS[] = R"JS((function () {
       return '<a class="config-nav-item" href="/configuration-' + area[0] + '"><span class="config-icon-tile" aria-hidden="true">' + icons[area[0]] + '</span><span class="config-item-copy"><strong>' + area[1] + '</strong><small>' + area[2] + '</small></span>' + chevron + '</a>';
     }).join("") + '</nav>';
     var danger = '<section class="factory-reset-zone" aria-labelledby="factory-reset-title"><h2 id="factory-reset-title">Danger zone</h2><div><span><strong>Factory reset controller</strong><small>Reset settings, timing calibration and errors while preserving identity, electrical calibration and statistics.</small></span><button class="button danger" id="factory-reset-open" type="button">Factory reset</button></div></section>' +
-      '<dialog id="factory-reset-dialog"><form method="dialog"><h2>Factory reset controller?</h2><p>Pop-up timing calibration, configuration, errors, diagnostics, remote pairing and the Wi-Fi password will be cleared. Statistics, battery and motor-current calibration, manufacturing data and Wi-Fi identity will be preserved.</p><label class="field"><span>Type RESET to continue</span><input id="factory-reset-confirmation" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button danger" id="factory-reset-confirm" value="default" type="button" disabled>Factory reset</button></div></form></dialog>';
+      '<dialog id="factory-reset-dialog"><form method="dialog"><h2>Factory reset controller?</h2><p>Pop-up timing calibration, configuration, errors, diagnostics and remote pairing will be cleared. Statistics, battery and motor-current calibration, manufacturing data, Wi-Fi identity and the Wi-Fi password will be preserved. Wi-Fi will be enabled.</p><label class="field"><span>Type RESET to continue</span><input id="factory-reset-confirmation" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button danger" id="factory-reset-confirm" value="default" type="button" disabled>Factory reset</button></div></form></dialog>';
     return navigation + danger;
   }
 
@@ -391,6 +391,11 @@ const char APP_JS[] = R"JS((function () {
       procedure("/calibration/battery-voltage", batteryIcon, "Battery voltage calibration", "Calibrate the battery voltage measurement") +
       procedure("/calibration/motor-current", currentIcon, "Motor current calibration", "Calibrate RH and LH motor current measurements") +
       '</nav></section>' : '';
+    var shipment = data.manufacturing_access ? '<section class="factory-reset-zone shipment-finalization" aria-labelledby="shipment-finalization-title"><h2 id="shipment-finalization-title">Shipment finalization</h2><div><span><strong>' +
+      (data.shipment_mode ? 'Shipment mode active' : 'Finalize controller for shipment') + '</strong><small>Clear statistics, errors, diagnostics, customer configuration and learned timing while preserving manufacturing data, paired remote, electrical calibration and Wi-Fi credentials.</small></span>' +
+      '<button class="button danger" id="shipment-finalization-open" type="button"' + (data.shipment_mode ? ' disabled' : '') + '>' + (data.shipment_mode ? 'Shipment mode active' : 'Finalize for shipment') + '</button></div></section>' +
+      '<dialog id="shipment-finalization-dialog"><h2>Finalize for shipment?</h2><p>The controller will enter shipment mode until its shutdown</p><div class="dialog-actions"><button class="button ghost" data-shipment-cancel type="button">Cancel</button><button class="button danger" data-shipment-confirm type="button">Finalize for shipment</button></div></dialog>' +
+      '<dialog id="shipment-finalization-complete"><h2>Shipment finalization complete</h2><p>The cleaned controller-data export has been downloaded. The portal remains available for read-only inspection. Disconnect power when inspection is complete.</p><div class="dialog-actions"><button class="button ghost" data-shipment-download type="button">Download export again</button><button class="button primary" data-shipment-close type="button">Close</button></div></dialog>' : '';
     return '<div class="calibration-page"><section class="calibration-voltage" aria-label="Battery voltage"><span class="config-icon-tile">' + batteryIcon +
       '</span><span class="calibration-voltage-label">Battery voltage</span><output>' + Number(data.battery_voltage_v || 0).toFixed(2) +
       '<small>V</small></output></section><section class="calibration-section" aria-labelledby="calibration-constants-title">' +
@@ -402,7 +407,7 @@ const char APP_JS[] = R"JS((function () {
       '<section class="calibration-section timing-section" aria-labelledby="timing-calibration-title"><h2 id="timing-calibration-title">Pop-up time-to-go-down calibration</h2><div class="timing-grid">' + popUpTimingTable("rh", "RH pop-up", data.rh_timing) + popUpTimingTable("lh", "LH pop-up", data.lh_timing) + '</div>' +
       '<figure class="timing-chart"><div class="chart-header"><strong>Time to go down vs. voltage</strong><span><i class="chart-dot rh"></i>RH pop-up <i class="chart-dot lh"></i>LH pop-up</span></div><svg id="timing-chart" viewBox="0 0 680 260" role="img" aria-label="Pop-up lowering time by battery voltage"></svg></figure>' +
       '<div class="timing-actions"><button class="button danger" id="timing-clear" type="button">Clear tables</button><button class="button timing-undo" id="timing-undo" type="button" disabled>Undo</button><button class="button primary" id="timing-save" type="button" disabled>Save to controller</button></div><p class="battery-cal-notice" id="timing-save-notice" role="status" hidden></p></section>' +
-      '<dialog id="timing-clear-confirm"><h2>Clear timing calibration?</h2><p>Are you sure you want to clear the timing calibration tables? Sleepy eyes may appear to be out of sync until the tables fill up again.</p><div class="dialog-actions"><button class="button ghost" data-timing-clear-cancel type="button">Cancel</button><button class="button danger" data-timing-clear-confirm type="button">Clear tables</button></div></dialog>' + manufacturingWifi + procedures + '</div>';
+      '<dialog id="timing-clear-confirm"><h2>Clear timing calibration?</h2><p>Are you sure you want to clear the timing calibration tables? Sleepy eyes may appear to be out of sync until the tables fill up again.</p><div class="dialog-actions"><button class="button ghost" data-timing-clear-cancel type="button">Cancel</button><button class="button danger" data-timing-clear-confirm type="button">Clear tables</button></div></dialog>' + manufacturingWifi + procedures + shipment + '</div>';
   }
 
   function renderBatteryVoltageCalibration(data) {
@@ -625,6 +630,53 @@ const char APP_JS[] = R"JS((function () {
     });
   }
 
+  function downloadControllerExport() {
+    var link = document.createElement("a");
+    link.href = "/api/export?generated_at=" + encodeURIComponent(new Date().toISOString());
+    link.hidden = true;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  function bindShipmentFinalization() {
+    var open = document.getElementById("shipment-finalization-open");
+    var confirmDialog = document.getElementById("shipment-finalization-dialog");
+    var completeDialog = document.getElementById("shipment-finalization-complete");
+    if (!open || !confirmDialog || !completeDialog) return;
+    function poll() {
+      request("/api/shipment-finalization").then(function (data) {
+        if (data.status === "succeeded") {
+          downloadControllerExport();
+          open.disabled = true;
+          open.textContent = "Shipment mode active";
+          completeDialog.showModal();
+          return;
+        }
+        if (data.status === "failed") throw new Error("Controller cleanup failed");
+        window.setTimeout(poll, 250);
+      }).catch(function (error) {
+        open.disabled = false;
+        window.alert("Shipment finalization failed: " + error.message);
+      });
+    }
+    open.addEventListener("click", function () { confirmDialog.showModal(); });
+    confirmDialog.querySelector("[data-shipment-cancel]").addEventListener("click", function () { confirmDialog.close(); });
+    confirmDialog.querySelector("[data-shipment-confirm]").addEventListener("click", function () {
+      confirmDialog.close();
+      open.disabled = true;
+      fetch("/api/shipment-finalization", { method: "POST", cache: "no-store" }).then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        poll();
+      }).catch(function (error) {
+        open.disabled = false;
+        window.alert("Could not start shipment finalization: " + error.message);
+      });
+    });
+    completeDialog.querySelector("[data-shipment-download]").addEventListener("click", downloadControllerExport);
+    completeDialog.querySelector("[data-shipment-close]").addEventListener("click", function () { completeDialog.close(); });
+  }
+
   function enhanceNumberInputs(form) {
     Array.prototype.slice.call(form.querySelectorAll('input[type="number"]')).forEach(function (field) {
       if (field.getAttribute("data-stepper-ready") === "true") return;
@@ -661,7 +713,7 @@ const char APP_JS[] = R"JS((function () {
 
   function bindConfigurationForm() {
     drawTimingChart();
-    if (page === "configuration-calibration") { bindTimingCalibration(); bindManufacturingWifiOverride(); }
+    if (page === "configuration-calibration") { bindTimingCalibration(); bindManufacturingWifiOverride(); bindShipmentFinalization(); }
     var form = document.getElementById("configuration-form");
     if (!form) return;
     enhanceNumberInputs(form);

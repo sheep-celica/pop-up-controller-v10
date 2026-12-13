@@ -63,7 +63,7 @@ namespace
         WifiActivationPolicy policy;
 
         TEST_ASSERT_TRUE(policy.update(true, true, false, false, LightSwitchState::HEAD, 0));
-        TEST_ASSERT_FALSE(policy.update(true, true, true, true, LightSwitchState::OFF, 10000));
+        TEST_ASSERT_TRUE(policy.update(true, true, true, true, LightSwitchState::OFF, 10000));
         TEST_ASSERT_FALSE(policy.update(false, true, false, true, LightSwitchState::OFF, 10000));
     }
 

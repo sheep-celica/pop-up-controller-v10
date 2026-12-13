@@ -15,6 +15,7 @@
 #include "services/io/power.h"
 #include "services/logging/logging.h"
 #include "services/maintenance/factory_reset.h"
+#include "services/maintenance/shipment_finalization.h"
 #include "services/pop_up_control/pop_up_control.h"
 #include "services/utilities/controller_status.h"
 #include "services/utilities/utilities.h"
@@ -42,6 +43,7 @@ bool setup_portal_commands()
 
 bool enqueue_portal_command(const PortalCommand& command)
 {
+    if (is_shipment_finalization_mode()) return false;
     return s_queue && xQueueSend(s_queue, &command, 0) == pdTRUE;
 }
 
@@ -199,6 +201,9 @@ void process_portal_commands()
                 break;
             case PortalCommandType::FACTORY_RESET:
                 saved = factory_reset_controller();
+                break;
+            case PortalCommandType::FINALIZE_FOR_SHIPMENT:
+                saved = finalize_for_shipment();
                 break;
         }
         LOG("Portal configuration command %u %s.", static_cast<unsigned>(command.type), saved ? "saved" : "rejected");

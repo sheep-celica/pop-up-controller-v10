@@ -73,7 +73,7 @@ The controller stores settings and calibration data in non-volatile storage, inc
 - Wi-Fi and the local web portal are production features of Revision F ESP32-S3; other targets compile the shared service APIs as no-ops
 - in normal vehicle mode, Wi-Fi starts after the light switch remains OFF for 5 seconds
 - Wi-Fi stops after HEAD or HOLD remains active for 3 seconds, and returning to OFF starts a fresh qualification period
-- bench mode requests Wi-Fi continuously, while shipment-finalization mode keeps it off
+- bench mode requests Wi-Fi continuously; shipment-finalization mode keeps an already-running manufacturing portal available for read-only inspection and export, but does not start Wi-Fi by itself
 - a manufacturing-enabled browser can use the Calibration page to keep Wi-Fi active in HEAD or HOLD for the current boot; this override is held only in RAM and always clears on restart or power loss
 - the access point is open by default and can use a persisted 8-to-63-character WPA2 password
 - configuration writes are queued back to the main firmware context instead of directly mutating motor-control state from the network task

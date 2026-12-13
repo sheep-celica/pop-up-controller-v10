@@ -60,6 +60,17 @@ bool save_wifi_password_configuration(const char* password)
     return written == length;
 }
 
+bool has_wifi_password_configuration()
+{
+    Preferences preferences;
+    if (!preferences.begin(config::wifi::IDENTITY_NAMESPACE, true)) return false;
+    const String password = preferences.getString(config::wifi::PASSWORD_KEY, "");
+    preferences.end();
+    const size_t length = password.length();
+    return length >= config::wifi::PASSWORD_MIN_LENGTH &&
+        length <= config::wifi::PASSWORD_MAX_LENGTH;
+}
+
 bool WifiIdentity::load_or_create_id()
 {
     Preferences preferences;

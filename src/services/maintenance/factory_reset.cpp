@@ -13,6 +13,8 @@
 namespace {
     struct PreservedIdentity {
         char wifi_id[9] = {};
+        bool wifi_password_stored = false;
+        char wifi_password[64] = {};
         bool manufacturing_locked = false;
         char serial_number[13] = {};
         char board_serial[40] = {};
@@ -52,6 +54,17 @@ namespace {
         }
         if (config::features::HAS_WIFI) {
             copy_text(preserved.wifi_id, sizeof(preserved.wifi_id), wifi.unique_id);
+            Preferences wifi_preferences;
+            if (!wifi_preferences.begin(config::wifi::IDENTITY_NAMESPACE, true)) {
+                LOG("Factory reset rejected: Wi-Fi credentials are unavailable.");
+                return false;
+            }
+            preserved.wifi_password_stored = wifi_preferences.isKey(config::wifi::PASSWORD_KEY);
+            if (preserved.wifi_password_stored) {
+                const String password = wifi_preferences.getString(config::wifi::PASSWORD_KEY, "");
+                copy_text(preserved.wifi_password, sizeof(preserved.wifi_password), password.c_str());
+            }
+            wifi_preferences.end();
         }
 
         const ManufacturingData manufacturing = get_manufacturing_data();
@@ -104,6 +117,11 @@ namespace {
             Preferences wifi;
             if (!wifi.begin(config::wifi::IDENTITY_NAMESPACE, false)) return false;
             wifi_ok = wifi.putString(config::wifi::UNIQUE_ID_KEY, preserved.wifi_id) == 8;
+            wifi_ok = wifi.putBool(config::wifi::ENABLED_KEY, true) == sizeof(bool) && wifi_ok;
+            if (preserved.wifi_password_stored) {
+                wifi_ok = wifi.putString(config::wifi::PASSWORD_KEY, preserved.wifi_password) ==
+                    std::strlen(preserved.wifi_password) && wifi_ok;
+            }
             wifi.end();
         }
 
@@ -176,7 +194,7 @@ bool factory_reset_controller()
     PreservedIdentity preserved;
     if (!capture_identity(preserved)) return false;
 
-    LOG("Factory reset: erasing controller settings while preserving identity, electrical calibration, and statistics.");
+    LOG("Factory reset: erasing controller settings while preserving identity, Wi-Fi credentials, electrical calibration, and statistics.");
     const esp_err_t deinit_result = nvs_flash_deinit();
     if (deinit_result != ESP_OK && deinit_result != ESP_ERR_NVS_NOT_INITIALIZED) {
         LOG("Factory reset failed: NVS deinit returned %ld.", static_cast<long>(deinit_result));

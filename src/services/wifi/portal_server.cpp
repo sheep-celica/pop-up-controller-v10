@@ -810,8 +810,14 @@ namespace
 
         const String filename_id = filename_component(manufacturing.board_serial && manufacturing.board_serial[0]
             ? manufacturing.board_serial : wifi.unique_id);
-        const String date = generated_at.length() >= 10 ? generated_at.substring(0, 10) : String("undated");
-        const String filename = "popup-controller-" + filename_id + "-" + date + ".json";
+        String timestamp = "undated";
+        if (generated_at.length() == 24) {
+            timestamp = generated_at.substring(0, 19);
+            timestamp.replace("T", "-");
+            timestamp.replace(":", "-");
+        }
+        const String purpose = is_shipment_finalization_mode() ? String("-shipment") : String();
+        const String filename = "popup-controller-" + filename_id + purpose + "-" + timestamp + ".json";
         const String formatted_body = pretty_json(body);
         s_http.sendHeader("Cache-Control", "no-store");
         s_http.sendHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
@@ -844,6 +850,53 @@ namespace
         }
         PortalCommand command{};
         command.type = PortalCommandType::FACTORY_RESET;
+        if (!enqueue_portal_command(command))
+        {
+            s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}");
+            return;
+        }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
+    }
+
+    const char* shipment_status_name(ShipmentFinalizationStatus status)
+    {
+        switch (status)
+        {
+            case ShipmentFinalizationStatus::RUNNING: return "running";
+            case ShipmentFinalizationStatus::SUCCEEDED: return "succeeded";
+            case ShipmentFinalizationStatus::FAILED: return "failed";
+            default: return "idle";
+        }
+    }
+
+    void send_shipment_finalization_status()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
+            return;
+        }
+        const String body = String("{\"status\":") +
+            json_string(shipment_status_name(get_shipment_finalization_status())) +
+            ",\"shipment_mode\":" + bool_json(is_shipment_finalization_mode()) + "}";
+        s_http.sendHeader("Cache-Control", "no-store");
+        s_http.send(200, "application/json", body);
+    }
+
+    void request_shipment_finalization()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
+            return;
+        }
+        if (is_shipment_finalization_mode())
+        {
+            s_http.send(409, "application/json", "{\"error\":\"Shipment mode is already active\"}");
+            return;
+        }
+        PortalCommand command{};
+        command.type = PortalCommandType::FINALIZE_FOR_SHIPMENT;
         if (!enqueue_portal_command(command))
         {
             s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}");
@@ -969,6 +1022,7 @@ namespace
         body += ",\"battery_b\":" + String(battery_b, 6);
         body += ",\"manufacturing_access\":" + String(bool_json(has_manufacturing_access()));
         body += ",\"manufacturing_wifi_override\":" + String(bool_json(is_manufacturing_wifi_override_enabled()));
+        body += ",\"shipment_mode\":" + String(bool_json(is_shipment_finalization_mode()));
 #if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
         body += ",\"rh_current_scale\":" + String(RH_DRV8243_MOTOR.current_calibration_scale(), 6);
         body += ",\"rh_current_offset_a\":" + String(RH_DRV8243_MOTOR.current_calibration_offset_a(), 6);
@@ -1326,6 +1380,8 @@ namespace
         s_http.on("/api/export", HTTP_GET, send_data_export);
         s_http.on("/api/errors/clear", HTTP_POST, clear_errors);
         s_http.on("/api/factory-reset", HTTP_POST, request_factory_reset);
+        s_http.on("/api/shipment-finalization", HTTP_GET, send_shipment_finalization_status);
+        s_http.on("/api/shipment-finalization", HTTP_POST, request_shipment_finalization);
         s_http.on("/api/diagnostics", HTTP_GET, send_diagnostics);
         s_http.on("/api/diagnostics/remote-module-installed", HTTP_POST, update_remote_module_installed);
         s_http.on("/api/configuration", HTTP_GET, send_configuration);

@@ -28,3 +28,4 @@ private:
 
 bool save_wifi_enabled_configuration(bool enabled);
 bool save_wifi_password_configuration(const char* password);
+bool has_wifi_password_configuration();

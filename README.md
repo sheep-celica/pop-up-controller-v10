@@ -73,7 +73,7 @@ Some notable behavior:
 
 ## Wi-Fi Portal
 
-Production Wi-Fi support is available on Revision F ESP32-S3. The controller starts a local access point after the light switch has remained OFF for five seconds and stops it after HEAD or HOLD remains active for three seconds. Bench mode requests Wi-Fi continuously; shipment-finalization mode keeps it disabled. Manufacturing-enabled browsers can temporarily keep Wi-Fi active in HEAD or HOLD from the Calibration page; that RAM-only override always clears on restart or power loss.
+Production Wi-Fi support is available on Revision F ESP32-S3. The controller starts a local access point after the light switch has remained OFF for five seconds and stops it after HEAD or HOLD remains active for three seconds. Bench mode requests Wi-Fi continuously. Shipment finalization keeps an already-running portal available in read-only mode for inspection and export until shutdown. Manufacturing-enabled browsers can temporarily keep Wi-Fi active in HEAD or HOLD from the Calibration page; that RAM-only override always clears on restart or power loss.
 
 Connect to the `Pop-up Controller <ID>` network and open `http://controller.local/`. The network is open by default and can be protected with a stored WPA2 password from the portal. The portal is local to the controller and does not provide internet access.
 

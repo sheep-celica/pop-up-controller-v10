@@ -9,9 +9,14 @@ bool WifiActivationPolicy::update(bool feature_available,
                                   LightSwitchState light_switch_state,
                                   uint32_t light_switch_state_duration_ms)
 {
-    if (!feature_available || shipment_finalization)
+    if (!feature_available)
     {
         requested_on_ = false;
+    }
+    else if (shipment_finalization)
+    {
+        // Keep an already-running manufacturing portal available for final
+        // inspection and export. Shipment mode never starts Wi-Fi by itself.
     }
     else if (bench_mode || manufacturing_override)
     {
