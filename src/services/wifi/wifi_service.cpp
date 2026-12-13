@@ -20,6 +20,7 @@ namespace
     PortalServer s_portal;
     volatile bool s_requested_on = false;
     volatile bool s_running = false;
+    volatile bool s_manufacturing_override = false;
     bool s_initialized = false;
 
 #if POPUP_CONTROLLER_FEATURE_WIFI
@@ -107,6 +108,7 @@ void update_wifi_service(bool bench_mode,
     s_requested_on = s_policy.update(config::features::HAS_WIFI && s_identity.wifi_enabled(),
                                      bench_mode,
                                      shipment_finalization,
+                                     s_manufacturing_override,
                                      light_switch_state,
                                      light_switch_state_duration_ms);
 #if POPUP_CONTROLLER_FEATURE_WIFI
@@ -127,4 +129,14 @@ WifiServiceStatus get_wifi_service_status()
     status.hostname = s_identity.hostname();
     status.connected_clients = 0;
     return status;
+}
+
+bool is_manufacturing_wifi_override_enabled()
+{
+    return s_manufacturing_override;
+}
+
+void set_manufacturing_wifi_override_enabled(bool enabled)
+{
+    s_manufacturing_override = enabled;
 }

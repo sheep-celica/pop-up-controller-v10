@@ -381,6 +381,11 @@ const char APP_JS[] = R"JS((function () {
         '<span class="config-item-copy"><strong>' + title + '</strong><small>' + description + '</small></span>' +
         '<svg class="config-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>';
     }
+    var manufacturingWifi = data.manufacturing_access ? '<section class="calibration-section" aria-labelledby="manufacturing-wifi-title">' +
+      '<h2 id="manufacturing-wifi-title">Manufacturing Wi-Fi</h2><label class="toggle-row"><span><strong>Keep Wi-Fi active with light switch on</strong>' +
+      '<small>Temporary for this boot only. Restarting or removing power always turns this override off.</small></span>' +
+      '<input id="manufacturing-wifi-override" class="switch" type="checkbox"' + (data.manufacturing_wifi_override ? ' checked' : '') + '></label>' +
+      '<p class="battery-cal-notice" id="manufacturing-wifi-notice" role="status" hidden></p></section>' : '';
     var procedures = data.manufacturing_access ? '<section class="calibration-section" aria-labelledby="calibration-procedures-title">' +
       '<h2 id="calibration-procedures-title">Calibration procedures</h2><nav class="calibration-procedures" aria-label="Calibration procedures">' +
       procedure("/calibration/battery-voltage", batteryIcon, "Battery voltage calibration", "Calibrate the battery voltage measurement") +
@@ -397,7 +402,7 @@ const char APP_JS[] = R"JS((function () {
       '<section class="calibration-section timing-section" aria-labelledby="timing-calibration-title"><h2 id="timing-calibration-title">Pop-up time-to-go-down calibration</h2><div class="timing-grid">' + popUpTimingTable("rh", "RH pop-up", data.rh_timing) + popUpTimingTable("lh", "LH pop-up", data.lh_timing) + '</div>' +
       '<figure class="timing-chart"><div class="chart-header"><strong>Time to go down vs. voltage</strong><span><i class="chart-dot rh"></i>RH pop-up <i class="chart-dot lh"></i>LH pop-up</span></div><svg id="timing-chart" viewBox="0 0 680 260" role="img" aria-label="Pop-up lowering time by battery voltage"></svg></figure>' +
       '<div class="timing-actions"><button class="button danger" id="timing-clear" type="button">Clear tables</button><button class="button timing-undo" id="timing-undo" type="button" disabled>Undo</button><button class="button primary" id="timing-save" type="button" disabled>Save to controller</button></div><p class="battery-cal-notice" id="timing-save-notice" role="status" hidden></p></section>' +
-      '<dialog id="timing-clear-confirm"><h2>Clear timing calibration?</h2><p>Are you sure you want to clear the timing calibration tables? Sleepy eyes may appear to be out of sync until the tables fill up again.</p><div class="dialog-actions"><button class="button ghost" data-timing-clear-cancel type="button">Cancel</button><button class="button danger" data-timing-clear-confirm type="button">Clear tables</button></div></dialog>' + procedures + '</div>';
+      '<dialog id="timing-clear-confirm"><h2>Clear timing calibration?</h2><p>Are you sure you want to clear the timing calibration tables? Sleepy eyes may appear to be out of sync until the tables fill up again.</p><div class="dialog-actions"><button class="button ghost" data-timing-clear-cancel type="button">Cancel</button><button class="button danger" data-timing-clear-confirm type="button">Clear tables</button></div></dialog>' + manufacturingWifi + procedures + '</div>';
   }
 
   function renderBatteryVoltageCalibration(data) {
@@ -593,6 +598,33 @@ const char APP_JS[] = R"JS((function () {
     });
   }
 
+  function bindManufacturingWifiOverride() {
+    var toggle = document.getElementById("manufacturing-wifi-override");
+    var status = document.getElementById("manufacturing-wifi-notice");
+    if (!toggle || !status) return;
+    toggle.addEventListener("change", function () {
+      var requested = toggle.checked;
+      var body = new URLSearchParams();
+      body.set("enabled", requested ? "true" : "false");
+      toggle.disabled = true;
+      status.hidden = true;
+      fetch("/api/manufacturing/wifi-override", { method: "POST", body: body, cache: "no-store" }).then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      }).then(function (data) {
+        toggle.checked = !!data.enabled;
+        status.textContent = data.enabled ? "Wi-Fi will remain active for this boot." : "Normal light-switch Wi-Fi behavior restored.";
+        status.classList.remove("error");
+        status.hidden = false;
+      }).catch(function (error) {
+        toggle.checked = !requested;
+        status.textContent = "Could not update temporary Wi-Fi override: " + error.message;
+        status.classList.add("error");
+        status.hidden = false;
+      }).then(function () { toggle.disabled = false; });
+    });
+  }
+
   function enhanceNumberInputs(form) {
     Array.prototype.slice.call(form.querySelectorAll('input[type="number"]')).forEach(function (field) {
       if (field.getAttribute("data-stepper-ready") === "true") return;
@@ -629,7 +661,7 @@ const char APP_JS[] = R"JS((function () {
 
   function bindConfigurationForm() {
     drawTimingChart();
-    if (page === "configuration-calibration") bindTimingCalibration();
+    if (page === "configuration-calibration") { bindTimingCalibration(); bindManufacturingWifiOverride(); }
     var form = document.getElementById("configuration-form");
     if (!form) return;
     enhanceNumberInputs(form);

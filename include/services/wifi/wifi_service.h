@@ -22,3 +22,5 @@ void update_wifi_service(bool bench_mode,
                          LightSwitchState light_switch_state,
                          uint32_t light_switch_state_duration_ms);
 WifiServiceStatus get_wifi_service_status();
+bool is_manufacturing_wifi_override_enabled();
+void set_manufacturing_wifi_override_enabled(bool enabled);

@@ -304,6 +304,41 @@ namespace
         s_http.send(302);
     }
 
+    void send_manufacturing_wifi_override()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
+            return;
+        }
+        const String body = String("{\"enabled\":") +
+            bool_json(is_manufacturing_wifi_override_enabled()) + "}";
+        s_http.sendHeader("Cache-Control", "no-store");
+        s_http.send(200, "application/json", body);
+    }
+
+    void update_manufacturing_wifi_override()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
+            return;
+        }
+        if (!s_http.hasArg("enabled"))
+        {
+            s_http.send(400, "application/json", "{\"error\":\"Missing enabled value\"}");
+            return;
+        }
+        const String value = s_http.arg("enabled");
+        if (value != "true" && value != "false")
+        {
+            s_http.send(400, "application/json", "{\"error\":\"Invalid enabled value\"}");
+            return;
+        }
+        set_manufacturing_wifi_override_enabled(value == "true");
+        send_manufacturing_wifi_override();
+    }
+
     void send_battery_voltage_calibration_page()
     {
         if (!has_manufacturing_access())
@@ -933,6 +968,7 @@ namespace
         body += ",\"battery_a\":" + String(battery_a, 6);
         body += ",\"battery_b\":" + String(battery_b, 6);
         body += ",\"manufacturing_access\":" + String(bool_json(has_manufacturing_access()));
+        body += ",\"manufacturing_wifi_override\":" + String(bool_json(is_manufacturing_wifi_override_enabled()));
 #if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
         body += ",\"rh_current_scale\":" + String(RH_DRV8243_MOTOR.current_calibration_scale(), 6);
         body += ",\"rh_current_offset_a\":" + String(RH_DRV8243_MOTOR.current_calibration_offset_a(), 6);
@@ -1296,6 +1332,8 @@ namespace
         s_http.on("/api/configuration", HTTP_POST, update_configuration);
         s_http.on("/manufacturing/unlock", HTTP_GET, unlock_manufacturing_access);
         s_http.on("/manufacturing/lock", HTTP_GET, lock_manufacturing_access);
+        s_http.on("/api/manufacturing/wifi-override", HTTP_GET, send_manufacturing_wifi_override);
+        s_http.on("/api/manufacturing/wifi-override", HTTP_POST, update_manufacturing_wifi_override);
         s_http.on("/calibration/battery-voltage", HTTP_GET, send_battery_voltage_calibration_page);
         s_http.on("/calibration/motor-current", HTTP_GET, send_motor_current_calibration_page);
         s_http.on("/api/calibration/battery-voltage", HTTP_GET, send_battery_voltage_calibration);

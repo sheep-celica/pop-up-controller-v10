@@ -5,6 +5,7 @@
 bool WifiActivationPolicy::update(bool feature_available,
                                   bool bench_mode,
                                   bool shipment_finalization,
+                                  bool manufacturing_override,
                                   LightSwitchState light_switch_state,
                                   uint32_t light_switch_state_duration_ms)
 {
@@ -12,7 +13,7 @@ bool WifiActivationPolicy::update(bool feature_available,
     {
         requested_on_ = false;
     }
-    else if (bench_mode)
+    else if (bench_mode || manufacturing_override)
     {
         requested_on_ = true;
     }

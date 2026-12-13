@@ -6,6 +6,8 @@ Current base release: `v2.5.0`.
 
 ## Unreleased
 
+- Added a manufacturing-only, RAM-backed Wi-Fi override on the Calibration page that keeps the portal active with the light switch in HEAD or HOLD and always clears on restart or power loss.
+
 - Added human-readable, versioned JSON controller-data exports from the Controller information and Diagnostics portal pages, including browser time, identity, configuration, calibration, statistics, errors, remote details, and live health data without exporting the Wi-Fi password.
 
 - Restored the classic Revision F build target by correcting its board-profile path.
