@@ -9,6 +9,7 @@ Current base release: `v2.5.0`.
 - Restored the classic Revision F build target by correcting its board-profile path.
 - Removed obsolete production-main backup, PlatformIO boilerplate, and unreferenced legacy verification harnesses.
 - Removed the obsolete first-generation embedded portal script that was no longer served.
+- Removed stale demo and version suffixes from the active portal source, symbols, CSS classes, and asset routes.
 - Replaced completed Wi-Fi and multi-board planning documents with current architecture, behavior, build, and product documentation.
 
 - Added identity-preserving factory reset from the Configuration danger zone and a 10-second light-switch-OFF debug-button hold; reset clears pop-up timing calibration, configuration, runtime history, errors, pairing, and Wi-Fi password while retaining battery and motor-current calibration, manufacturing data, and Wi-Fi ID.
@@ -16,6 +17,7 @@ Current base release: `v2.5.0`.
 - Clarified the Wi-Fi disable warning and removed redundant identity-management text from the Wi-Fi settings page.
 - Renamed the portal's Inputs and remote page to Remote inputs, added a raw remote-signal indicator, and limited button highlighting to frames from the paired remote.
 - Fixed the Calibration timing plot, added staged row/table deletion with explicit controller saving, and prevented raw or unpaired remote wake activity from extending the awake idle timeout.
+- Improved staged timing-table deletion with muted rows and Undo, and strengthened remote-module sleep LED shutdown with per-LED writes and verified readback diagnostics.
 - Added build-specific ETag revalidation for the portal JavaScript so navigation no longer retransmits the full application script while still refreshing it after firmware updates.
 - Added a manufacturing-only guided motor-current calibration page with independent RH/LH tests, configurable resistance and duration, DMM-based scale calculation, and persisted two-channel saving.
 - Added the manufacturing-only guided battery-voltage calibration page with live readings, removable DMM/controller samples, least-squares A/B calculation, manual adjustment, and persisted saving.
@@ -26,6 +28,7 @@ Current base release: `v2.5.0`.
 - Restyled the portal Statistics page with compact lifetime metrics, an RH/LH movement comparison table, and grouped local and remote input counters.
 - Reworked the portal Safety page around confirmed headlight overrides, a persisted pop-up timeout, and protected collapsible motor-stall settings; removed duplicate override controls from the Pop-up behavior and Inputs pages.
 - Reworked and restyled the portal Pop-up behavior page with a fixed-position selector, protected advanced sensing settings, and live RH/LH timing tables with a scatter plot.
+- Added inline `ms` and `µs` unit labels to the advanced Pop-up behavior timing inputs.
 - Added persisted, independently configurable stable-HEAD and stable-OFF light-switch qualification delays, exposed them in the portal, and moved stall-protection controls out of the Pop-up behavior page for later placement on Safety and faults.
 - Restyled the Wi-Fi configuration page with controller identity details, a confirmed disable flow, and an optional persisted network password with reveal and validation controls.
 - Renamed the manufacturing page's board-revision label and added responsive diagnostic cards, improved empty states, current/previous boot-cycle sections, and a confirmed clear-errors action to the portal Errors page.
@@ -181,3 +184,4 @@ Current base release: `v2.5.0`.
 - Extended `testRemoteWor` to 15 minutes with compact ten-second activity buckets for investigating intermittent RF wake events.
 - Added a persistent deep-sleep wake counter to `getRemoteModule` for unattended wake testing without relying on visual or USB indications.
 - Added configurable Revision F ESP32-S3 two-stage remote sleep: an initial approximately -60 dBm range profile with paired-remote/physical-input wake qualification, followed by the approximately -54 dBm long-term profile at an RTC-timed deadline that unqualified wakes do not reset.
+- Added explanatory descriptions to the Pop-up behavior controls and a live controller idle-time countdown to the Power page.

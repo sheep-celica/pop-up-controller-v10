@@ -375,6 +375,15 @@ uint32_t get_idle_time_to_power_off_seconds()
     return s_idle_time_to_power_off_s;
 }
 
+uint32_t get_idle_time_remaining_seconds()
+{
+    ensure_power_preferences();
+    const uint32_t elapsed_ms = millis() - s_last_idle_reset_ms;
+    const uint32_t timeout_ms = s_idle_time_to_power_off_s * 1000u;
+    if (elapsed_ms >= timeout_ms) return 0u;
+    return (timeout_ms - elapsed_ms + 999u) / 1000u;
+}
+
 PowerConfiguration get_power_configuration()
 {
     ensure_power_preferences();

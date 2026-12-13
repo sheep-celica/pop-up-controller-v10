@@ -2,7 +2,7 @@
 
 namespace portal_assets
 {
-const char APP_JS_V2[] = R"JS((function () {
+const char APP_JS[] = R"JS((function () {
   "use strict";
 
   var page = document.body.getAttribute("data-page");
@@ -221,13 +221,15 @@ const char APP_JS_V2[] = R"JS((function () {
     confirm.addEventListener("click", function () { if (input.value !== "RESET") return; confirm.disabled = true; var body = new URLSearchParams(); body.set("confirmation", input.value); fetch("/api/factory-reset", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); dialog.close(); if (notice) { notice.hidden = false; notice.className = "notice success"; notice.textContent = "Factory reset accepted. Reconnect to the same controller Wi-Fi network after it restarts."; } }).catch(function (error) { confirm.disabled = false; showError(error); }); });
   }
 
-  function checkbox(name, label, checked) {
-    return '<label class="toggle-row"><span><strong>' + label + '</strong></span><input name="' + name + '" type="checkbox"' + (checked ? ' checked' : '') + '></label>';
+  function checkbox(name, label, checked, description) {
+    return '<label class="toggle-row"><span><strong>' + label + '</strong>' + (description ? '<small>' + description + '</small>' : '') + '</span><input name="' + name + '" type="checkbox"' + (checked ? ' checked' : '') + '></label>';
   }
 
-  function input(name, label, value, type, min, max, step) {
-    return '<label class="field"><span>' + label + '</span><input name="' + name + '" type="' + (type || 'number') + '" value="' + escapeHtml(value) + '"' +
-      (min !== undefined ? ' min="' + min + '"' : '') + (max !== undefined ? ' max="' + max + '"' : '') + (step ? ' step="' + step + '"' : '') + ' required></label>';
+  function input(name, label, value, type, min, max, step, description, unit) {
+    var field = '<input name="' + name + '" type="' + (type || 'number') + '" value="' + escapeHtml(value) + '"' +
+      (min !== undefined ? ' min="' + min + '"' : '') + (max !== undefined ? ' max="' + max + '"' : '') + (step ? ' step="' + step + '"' : '') + ' required>';
+    if (unit) field = '<span class="number-box"><span>' + unit + '</span>' + field + '</span>';
+    return '<label class="field"><span class="field-copy"><strong>' + label + '</strong>' + (description ? '<small>' + description + '</small>' : '') + '</span>' + field + '</label>';
   }
 
   function remoteActionSelect(index, selected) {
@@ -269,16 +271,16 @@ const char APP_JS_V2[] = R"JS((function () {
   }
 
   function popUpConfiguration(data) {
-    var basics = checkbox("override_enabled", "Use fixed sleepy-eye position", data.sleepy_override_enabled) + positionSelector(data.sleepy_override_position, !data.sleepy_override_enabled);
+    var basics = checkbox("override_enabled", "Use fixed sleepy-eye position", data.sleepy_override_enabled, "Overrides the sleepy eye controls position switch.") + positionSelector(data.sleepy_override_position, !data.sleepy_override_enabled);
     var advanced = '<section class="advanced-panel"><button class="advanced-heading" id="advanced-toggle" type="button" aria-expanded="false" aria-controls="advanced-body"><svg class="advanced-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span>Advanced</span><svg class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
       '<div class="advanced-body" id="advanced-body" hidden>' +
-      input("head_delay_ms", "Stable HEAD delay (100-5000 ms)", data.light_switch_head_delay_ms, "number", 100, 5000, 1) +
-      input("off_delay_ms", "Stable OFF delay (100-5000 ms)", data.light_switch_off_delay_ms, "number", 100, 5000, 1) +
-      input("sensing_debounce_ms", "Pop-up sensing de-bounce time (0-50 ms)", data.sensing_debounce_ms, "number", 0, 50, 1) +
-      input("sensing_delay_us", "Pop-up sensing multiplex delay (0-5000 µs)", data.sensing_delay_us, "number", 0, 5000, 1) +
+      input("head_delay_ms", "Stable HEAD delay", data.light_switch_head_delay_ms, "number", 100, 5000, 1, "Time the light-switch must remain in the HEAD position to be acknowledged.", "ms") +
+      input("off_delay_ms", "Stable OFF delay", data.light_switch_off_delay_ms, "number", 100, 5000, 1, "Time the light-switch must remain in the OFF position to be acknowledged.", "ms") +
+      input("sensing_debounce_ms", "Pop-up sensing de-bounce time", data.sensing_debounce_ms, "number", 0, 50, 1, "How long the position signal has to remain stable to be acknowledged.", "ms") +
+      input("sensing_delay_us", "Pop-up sensing multiplex delay", data.sensing_delay_us, "number", 0, 5000, 1, "How long the controller waits for the position output to stabilize.", "\u00b5s") +
       '</div></section>' +
       '<dialog id="advanced-warning"><h2>Advanced settings</h2><p>This section is not intended for regular users. Contact <a href="mailto:sheep.celica@gmail.com">sheep.celica@gmail.com</a> before changing these settings.</p><div class="dialog-actions"><button class="button ghost" data-advanced-cancel type="button">Cancel</button><button class="button primary" data-advanced-confirm type="button">Continue</button></div></dialog>';
-    return '<form id="configuration-form" class="demo-config-form popup-config-form" data-action="sleepy"><section class="panel popup-main-panel" aria-label="Pop-up behavior settings">' + basics + '</section>' + advanced + '<button class="button primary wide" type="submit">Save configuration</button></form>';
+    return '<form id="configuration-form" class="config-form popup-config-form" data-action="sleepy"><section class="panel popup-main-panel" aria-label="Pop-up behavior settings">' + basics + '</section>' + advanced + '<button class="button primary wide" type="submit">Save configuration</button></form>';
   }
 
   function safetyConfiguration(data) {
@@ -291,7 +293,7 @@ const char APP_JS_V2[] = R"JS((function () {
       '<button class="advanced-heading stall-expand" id="stall-expand" type="button" aria-expanded="false" aria-controls="stall-fields"><svg class="advanced-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span>Stall protection settings</span><svg class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
       '<fieldset class="stall-fields" id="stall-fields" hidden' + (data.stall_enabled && data.stall_supported ? '' : ' disabled') + '><label class="stall-parameter"><span><b>Current threshold</b><small>Motor current above which a stall may be detected.</small></span><span class="inline-field"><input name="current_a" type="number" min="0.1" step="0.1" value="' + escapeHtml(data.stall_current_a) + '" required><span>A</span></span></label><label class="stall-parameter"><span><b>Trip duration</b><small>Time the current must exceed the threshold.</small></span><span class="inline-field"><input name="duration_ms" type="number" min="1" step="1" value="' + escapeHtml(data.stall_duration_ms) + '" required><span>ms</span></span></label><label class="stall-parameter"><span><b>Startup blanking</b><small>Ignores stall detection during the initial motor startup.</small></span><span class="inline-field"><input name="blanking_ms" type="number" min="0" step="1" value="' + escapeHtml(data.stall_blanking_ms) + '" required><span>ms</span></span></label></fieldset></section>';
     var dialogs = confirmationDialog("sleepy-safety-warning", "Safety warning", "This disables a safety restriction and could result in an unexpected loss of visibility at night. Only continue if you understand the risk.", "Continue") + confirmationDialog("remote-safety-warning", "Safety warning", "Allowing remote commands with headlights on could cause unintended headlight movement and loss of visibility. Only continue if you understand the risk.", "Continue") + confirmationDialog("stall-disable-warning", "Safety warning", "Disabling motor stall protection removes the current-based protection against a blocked motor. The pop-up timeout remains active.", "Continue") + '<dialog id="stall-settings-warning"><h2>Stall protection settings</h2><p>Do not change the stall related settings without contacting me first at <a href="mailto:sheep.celica@gmail.com">sheep.celica@gmail.com</a>. Raising the current above 5 A may cause the protection to stop working.</p><div class="dialog-actions"><button class="button ghost" data-stall-cancel type="button">Cancel</button><button class="button primary" data-stall-confirm type="button">Continue</button></div></dialog>';
-    return '<form id="configuration-form" class="demo-config-form safety-config-form" data-action="safety">' + settings + stall + '<button class="button primary wide" type="submit">Save configuration</button></form>' + dialogs;
+    return '<form id="configuration-form" class="config-form safety-config-form" data-action="safety">' + settings + stall + '<button class="button primary wide" type="submit">Save configuration</button></form>' + dialogs;
   }
 
   function wifiConfiguration(data) {
@@ -303,7 +305,7 @@ const char APP_JS_V2[] = R"JS((function () {
       '<div class="wifi-password-field"><input id="wifi-password" name="wifi_password" type="password" placeholder="Enter new password" autocomplete="new-password" autocapitalize="none" spellcheck="false" minlength="8" maxlength="63" aria-describedby="wifi-password-hint">' +
       '<button class="wifi-reveal" id="wifi-reveal" type="button" aria-label="Show password" aria-pressed="false" title="Show password"><span aria-hidden="true">◉</span></button></div>' +
       '<small id="wifi-password-hint">8-63 printable ASCII characters. Leave empty to keep the current password.</small></div>';
-    return '<form id="configuration-form" class="demo-config-form wifi-config-form" data-action="wifi"><section class="panel wifi-main-panel" aria-label="Wi-Fi settings">' + body + '</section><button class="button primary wide" type="submit">Save configuration</button></form>' + confirmationDialog("wifi-warning", "Disable Wi-Fi portal?", "The Wi-Fi will be disabled after next reboot. The only way to enable it will be to factory reset the controller by holding down the debug button for over 10 seconds.", "Disable Wi-Fi");
+    return '<form id="configuration-form" class="config-form wifi-config-form" data-action="wifi"><section class="panel wifi-main-panel" aria-label="Wi-Fi settings">' + body + '</section><button class="button primary wide" type="submit">Save configuration</button></form>' + confirmationDialog("wifi-warning", "Disable Wi-Fi portal?", "The Wi-Fi will be disabled after next reboot. The only way to enable it will be to factory reset the controller by holding down the debug button for over 10 seconds.", "Disable Wi-Fi");
   }
 
   function powerConfiguration(data) {
@@ -330,14 +332,14 @@ const char APP_JS_V2[] = R"JS((function () {
       '<div class="power-parameter"><div><label class="power-setting-title" for="initial-threshold">Initial carrier threshold</label><p class="power-description">Lower values provide longer wake range.</p></div><div class="inline-field"><input id="initial-threshold" name="remote_initial_threshold_dbm" type="number" min="-74" max="-54" step="1" value="' + Number(data.remote_sleep_initial_threshold_dbm) + '" required><span>dBm</span></div></div>' +
       '<div class="power-parameter"><div><label class="power-setting-title" for="long-threshold">Long-term carrier threshold</label><p class="power-description">Higher values reduce distant and unwanted wakes.</p></div><div class="inline-field"><input id="long-threshold" name="remote_long_threshold_dbm" type="number" min="-74" max="-54" step="1" value="' + Number(data.remote_sleep_long_threshold_dbm) + '" required><span>dBm</span></div></div></div>' +
       '<div class="power-block remote-status"><strong>Current state</strong><dl><div><dt>Stage</dt><dd>' + escapeHtml(data.remote_sleep_stage) + '</dd></div><div><dt>Initial stage remaining</dt><dd>' + preciseDuration(data.remote_sleep_remaining_s) + '</dd></div><div><dt>Unqualified wakes</dt><dd>' + number(data.remote_sleep_unqualified_wakes) + '</dd></div><div><dt>Wake evaluation</dt><dd>' + (data.remote_wake_evaluation_active ? "Active" : "Inactive") + '</dd></div></dl></div></section>' : '';
-    return '<form id="configuration-form" class="demo-config-form power-config-form" data-action="power">' +
+    return '<form id="configuration-form" class="config-form power-config-form" data-action="power">' +
       '<section class="panel power-main-panel" aria-labelledby="controller-sleep-title"><header class="power-section-head"><h2 id="controller-sleep-title">Controller sleep mode</h2></header>' +
       '<div class="power-block"><strong class="power-setting-title" id="sleep-delay-label">Enter sleep after</strong><p class="power-description">Time of inactivity before the controller enters sleep mode.</p>' +
       '<div class="duration-grid" role="group" aria-labelledby="sleep-delay-label">' +
       '<label class="number-box"><span>Days</span><input name="sleep_days" type="number" min="0" step="1" value="' + days + '" required></label>' +
       '<label class="number-box"><span>Hours</span><input name="sleep_hours" type="number" min="0" step="1" value="' + hours + '" required></label>' +
       '<label class="number-box"><span>Seconds</span><input name="sleep_seconds" type="number" min="0" step="1" value="' + seconds + '" required></label></div>' +
-      '<input name="idle_timeout_s" type="hidden" value="' + total + '"><div class="power-summary"><span>Total sleep delay</span><strong id="sleep-total"></strong></div></div></section>' +
+      '<input name="idle_timeout_s" type="hidden" value="' + total + '"><div class="power-summary"><span>Total sleep delay</span><strong id="sleep-total"></strong></div><div class="power-summary power-countdown"><span>Idle time to shutdown</span><strong id="idle-countdown">Checking...</strong></div></div></section>' +
       remote + '<button class="button primary wide" type="submit">Save configuration</button></form>';
   }
 
@@ -375,7 +377,7 @@ const char APP_JS_V2[] = R"JS((function () {
       fixed(data.lh_current_offset_a) + '</td></tr></tbody></table></div></section>' +
       '<section class="calibration-section timing-section" aria-labelledby="timing-calibration-title"><h2 id="timing-calibration-title">Pop-up time-to-go-down calibration</h2><div class="timing-grid">' + popUpTimingTable("rh", "RH pop-up", data.rh_timing) + popUpTimingTable("lh", "LH pop-up", data.lh_timing) + '</div>' +
       '<figure class="timing-chart"><div class="chart-header"><strong>Time to go down vs. voltage</strong><span><i class="chart-dot rh"></i>RH pop-up <i class="chart-dot lh"></i>LH pop-up</span></div><svg id="timing-chart" viewBox="0 0 680 260" role="img" aria-label="Pop-up lowering time by battery voltage"></svg></figure>' +
-      '<div class="timing-actions"><button class="button danger" id="timing-clear" type="button">Clear tables</button><button class="button primary" id="timing-save" type="button" disabled>Save to controller</button></div><p class="battery-cal-notice" id="timing-save-notice" role="status" hidden></p></section>' +
+      '<div class="timing-actions"><button class="button danger" id="timing-clear" type="button">Clear tables</button><button class="button timing-undo" id="timing-undo" type="button" disabled>Undo</button><button class="button primary" id="timing-save" type="button" disabled>Save to controller</button></div><p class="battery-cal-notice" id="timing-save-notice" role="status" hidden></p></section>' +
       '<dialog id="timing-clear-confirm"><h2>Clear timing calibration?</h2><p>Are you sure you want to clear the timing calibration tables? Sleepy eyes may appear to be out of sync until the tables fill up again.</p><div class="dialog-actions"><button class="button ghost" data-timing-clear-cancel type="button">Cancel</button><button class="button danger" data-timing-clear-confirm type="button">Clear tables</button></div></dialog>' + procedures + '</div>';
   }
 
@@ -488,7 +490,7 @@ const char APP_JS_V2[] = R"JS((function () {
     var ns = "http://www.w3.org/2000/svg";
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     var tables = Array.prototype.slice.call(document.querySelectorAll(".timing-section table"));
-    var series = tables.map(function (table, index) { return { cls: index ? "lh" : "rh", name: table.caption.textContent, points: Array.prototype.slice.call(table.tBodies[0].rows).map(function (row) { return { v: parseFloat(row.cells[0].textContent), ms: parseFloat(row.cells[2].textContent) }; }).filter(function (point) { return isFinite(point.v) && isFinite(point.ms); }) }; });
+    var series = tables.map(function (table, index) { return { cls: index ? "lh" : "rh", name: table.caption.textContent, points: Array.prototype.slice.call(table.tBodies[0].rows).filter(function (row) { return !row.classList.contains("timing-row-removed"); }).map(function (row) { return { v: parseFloat(row.cells[0].textContent), ms: parseFloat(row.cells[2].textContent) }; }).filter(function (point) { return isFinite(point.v) && isFinite(point.ms); }) }; });
     var all = [].concat.apply([], series.map(function (item) { return item.points; }));
     if (!all.length) { svg.setAttribute("hidden", ""); return; }
     svg.removeAttribute("hidden");
@@ -513,27 +515,23 @@ const char APP_JS_V2[] = R"JS((function () {
   function bindTimingCalibration() {
     var section = document.querySelector(".timing-section");
     var clearButton = document.getElementById("timing-clear");
+    var undoButton = document.getElementById("timing-undo");
     var saveButton = document.getElementById("timing-save");
     var dialog = document.getElementById("timing-clear-confirm");
     var notice = document.getElementById("timing-save-notice");
-    if (!section || !clearButton || !saveButton || !dialog || !notice) return;
+    if (!section || !clearButton || !undoButton || !saveButton || !dialog || !notice) return;
     var deletions = { rh: [], lh: [] };
     var clearAll = false;
     function showNotice(message, error) { notice.textContent = message; notice.classList.toggle("error", !!error); notice.hidden = !message; }
-    function markDirty() { saveButton.disabled = false; showNotice(""); }
-    function ensureEmptyRow(table) {
-      if (table.tBodies[0].rows.length) return;
-      table.tBodies[0].innerHTML = '<tr><td colspan="4" class="timing-empty">No samples</td></tr>';
-    }
+    function markDirty() { saveButton.disabled = false; undoButton.disabled = false; showNotice(""); }
     section.addEventListener("click", function (event) {
       var button = event.target.closest(".timing-delete-row");
       if (!button) return;
       var side = button.getAttribute("data-timing-side");
       var decivolt = Number(button.getAttribute("data-timing-dv"));
       if (deletions[side].indexOf(decivolt) < 0) deletions[side].push(decivolt);
-      var table = button.closest("table");
-      button.closest("tr").remove();
-      ensureEmptyRow(table);
+      button.closest("tr").classList.add("timing-row-removed");
+      button.disabled = true;
       markDirty();
       drawTimingChart();
     });
@@ -542,13 +540,23 @@ const char APP_JS_V2[] = R"JS((function () {
     dialog.querySelector("[data-timing-clear-confirm]").addEventListener("click", function () {
       dialog.close();
       clearAll = true;
-      section.querySelectorAll("table").forEach(function (table) { table.tBodies[0].innerHTML = ""; ensureEmptyRow(table); });
+      section.querySelectorAll(".timing-delete-row").forEach(function (button) { button.closest("tr").classList.add("timing-row-removed"); button.disabled = true; });
       markDirty();
+      drawTimingChart();
+    });
+    undoButton.addEventListener("click", function () {
+      deletions = { rh: [], lh: [] };
+      clearAll = false;
+      section.querySelectorAll(".timing-row-removed").forEach(function (row) { row.classList.remove("timing-row-removed"); var button = row.querySelector(".timing-delete-row"); if (button) button.disabled = false; });
+      undoButton.disabled = true;
+      saveButton.disabled = true;
+      showNotice("");
       drawTimingChart();
     });
     saveButton.addEventListener("click", function () {
       saveButton.disabled = true;
       clearButton.disabled = true;
+      undoButton.disabled = true;
       var body = new URLSearchParams();
       body.set("clear_all", String(clearAll));
       body.set("rh_delete", deletions.rh.join(","));
@@ -561,6 +569,7 @@ const char APP_JS_V2[] = R"JS((function () {
         showNotice("Could not save timing calibration changes.", true);
         saveButton.disabled = false;
         clearButton.disabled = false;
+        undoButton.disabled = false;
       });
     });
   }
@@ -672,6 +681,15 @@ const char APP_JS_V2[] = R"JS((function () {
       };
       durationFields.forEach(function (field) { field.addEventListener("input", syncDuration); });
       syncDuration();
+      var idleCountdown = document.getElementById("idle-countdown");
+      var updateIdleCountdown = function () {
+        request("/api/status").then(function (status) {
+          idleCountdown.textContent = preciseDuration(status.idle_remaining_s);
+        }).catch(function () {
+          idleCountdown.textContent = "Unavailable";
+        }).then(function () { window.setTimeout(updateIdleCountdown, 1000); });
+      };
+      updateIdleCountdown();
       var receiverModes = Array.prototype.slice.call(form.querySelectorAll('input[name="remote_receiver_mode"]'));
       var worSettings = document.getElementById("wor-settings");
       var twoStageToggle = form.elements.two_stage_remote_sleep;

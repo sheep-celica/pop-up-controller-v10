@@ -1019,12 +1019,25 @@ bool prepare_remote_module_for_deep_sleep(
             bit_for_pin(config::pins::remote_module::PAIR_LED_PIN) |
             bit_for_pin(config::pins::remote_module::STATUS_LED_PIN) |
             bit_for_pin(config::pins::remote_module::DEBUG_LED_PIN));
-        s_io_output_latch &= static_cast<uint8_t>(~led_mask);
+        const bool pair_off = set_remote_module_pair_led(false);
+        const bool status_off = set_remote_module_status_led(false);
+        const bool debug_off = set_remote_module_debug_led(false);
         uint8_t output_readback = 0xFF;
-        leds_off = write_pca9536_register(
-            kPca9536OutputRegister, s_io_output_latch) &&
-            read_pca9536_register(kPca9536OutputRegister, output_readback) &&
-            (output_readback & led_mask) == 0;
+        const uint8_t expected_led_bits =
+            config::pins::remote_module::LED_ACTIVE_HIGH ? 0 : led_mask;
+        const bool readback_ok = read_pca9536_register(
+            kPca9536OutputRegister, output_readback);
+        leds_off = pair_off && status_off && debug_off && readback_ok &&
+            (output_readback & led_mask) == expected_led_bits;
+        if (!leds_off) {
+            LOG("Remote module LED shutdown failed: pair=%s status=%s debug=%s readback=%s output=0x%02X expected_led_bits=0x%02X.",
+                pair_off ? "off" : "failed",
+                status_off ? "off" : "failed",
+                debug_off ? "off" : "failed",
+                readback_ok ? "ok" : "failed",
+                output_readback,
+                expected_led_bits);
+        }
     }
 
     if (!s_radio_connected) {

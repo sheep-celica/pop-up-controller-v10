@@ -413,6 +413,7 @@ namespace
         body += ",\"clients\":" + String(wifi.connected_clients);
         body += ",\"wifi_uptime_s\":" + String((millis() - s_started_ms) / 1000U);
         body += ",\"error_count\":" + String(error_log_manager.get_error_count());
+        body += ",\"idle_remaining_s\":" + String(get_idle_time_remaining_seconds());
         body += "}";
         s_http.send(200, "application/json", body);
     }
@@ -972,19 +973,16 @@ namespace
     {
         s_http.on("/", HTTP_GET, send_home);
         s_http.on("/assets/app.css", HTTP_GET, [] { send_asset("text/css; charset=utf-8", portal_assets::APP_CSS); });
-        s_http.on("/assets/config-v1.css", HTTP_GET, [] {
+        s_http.on("/assets/config.css", HTTP_GET, [] {
             String css(portal_assets::CONFIG_CSS);
             css += portal_assets::CONFIG_POPUP_CSS;
             css += portal_assets::CONFIG_TIMING_CSS;
-            css += portal_assets::CONFIG_DEMO_CSS;
+            css += portal_assets::PORTAL_PAGE_CSS;
             s_http.sendHeader("Cache-Control", "public, max-age=3600");
             s_http.send(200, "text/css; charset=utf-8", css);
         });
         s_http.on("/assets/app.js", HTTP_GET, [] {
-            send_revalidated_asset("application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
-        });
-        s_http.on("/assets/app-v2.js", HTTP_GET, [] {
-            send_revalidated_asset("application/javascript; charset=utf-8", portal_assets::APP_JS_V2);
+            send_revalidated_asset("application/javascript; charset=utf-8", portal_assets::APP_JS);
         });
         const char* pages[] = {"statistics", "manufacturing", "errors", "configuration", "configuration-pop-up", "configuration-inputs", "configuration-safety", "configuration-power", "configuration-calibration", "configuration-wifi", "diagnostics"};
         for (const char* page : pages)
