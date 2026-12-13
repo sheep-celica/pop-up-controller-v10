@@ -17,6 +17,8 @@ Current base release: `v2.5.0`.
 
 ## Unreleased
 
+- Unified portal controls, bordered data tables, and color-coded configuration navigation; redesigned Wi-Fi and LED settings, moved sleepy-eye alignment into Pop-up behavior, and fixed Calibration failing to load when a pop-up timing table had no samples.
+
 - Added a manufacturing-only, RAM-backed Wi-Fi override on the Calibration page that keeps the portal active with the light switch in HEAD or HOLD and always clears on restart or power loss.
 
 - Added human-readable, versioned JSON controller-data exports from the Controller information and Diagnostics portal pages, including browser time, identity, configuration, calibration, statistics, errors, remote details, and live health data without exporting the Wi-Fi password.

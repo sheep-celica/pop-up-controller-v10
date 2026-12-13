@@ -1115,6 +1115,15 @@ namespace
         PortalCommand command{};
         if (action == "sleepy")
         {
+            int brightness = 0;
+            int rh_offset = 0;
+            int lh_offset = 0;
+            if (!arg_int("brightness_percent", brightness) || !arg_int("rh_offset_ms", rh_offset) || !arg_int("lh_offset_ms", lh_offset) ||
+                brightness < 0 || brightness > 100 ||
+                rh_offset < -config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS || rh_offset > config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS ||
+                lh_offset < -config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS || lh_offset > config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS) {
+                s_http.send(400, "application/json", "{\"error\":\"Alignment outside allowed range\"}"); return;
+            }
             command.type = PortalCommandType::SET_SLEEPY_OVERRIDE;
             command.enabled = arg_bool("override_enabled");
             command.values8[0] = static_cast<uint8_t>(s_http.arg("position").toInt());
@@ -1134,6 +1143,12 @@ namespace
             command.type = PortalCommandType::SET_LIGHT_SWITCH_DELAYS;
             command.values32[0] = head_delay_ms;
             command.values32[1] = off_delay_ms;
+            if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
+            command = {};
+            command.type = PortalCommandType::SET_ADJUSTMENTS;
+            command.values8[0] = static_cast<uint8_t>(brightness);
+            command.values32[0] = static_cast<uint32_t>(static_cast<int32_t>(rh_offset));
+            command.values32[1] = static_cast<uint32_t>(static_cast<int32_t>(lh_offset));
         }
         else if (action == "remote")
         {

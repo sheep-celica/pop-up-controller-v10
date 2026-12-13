@@ -16,7 +16,7 @@ const char APP_JS[] = R"JS((function () {
     diagnostics: "Diagnostics",
     firmware: "Firmware update",
     "configuration-pop-up": "Pop-up behavior",
-    "configuration-adjustments": "Adjustments",
+    "configuration-adjustments": "LED settings",
     "configuration-inputs": "Remote inputs",
     "configuration-safety": "Safety",
     "configuration-power": "Power",
@@ -223,7 +223,7 @@ const char APP_JS[] = R"JS((function () {
       wifi: '<svg viewBox="0 0 24 24"><path d="M5 10.5a12 12 0 0 1 14 0M8 13.5a7.5 7.5 0 0 1 8 0M10.8 16.4a3.3 3.3 0 0 1 2.4 0"/><circle class="config-icon-fill" cx="12" cy="19" r="1"/></svg>'
     };
     var chevron = '<svg class="config-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
-    var areas = [["pop-up", "Pop-up behavior", "Sleepy-eyes behavior and position"], ["adjustments", "Adjustments", "Illumination brightness and sleepy-eye alignment"], ["inputs", "Remote inputs", "Remote mappings and headlight behavior"],
+    var areas = [["pop-up", "Pop-up behavior", "Sleepy-eyes behavior and sensing configuration"], ["adjustments", "LED settings", "LED brightness adjustment"], ["inputs", "Remote inputs", "Remote mappings and headlight behavior"],
       ["safety", "Safety", "Movement protections and safety overrides"], ["power", "Power", "Controller and remote sleep timing"],
       ["calibration", "Calibration", "Battery and current readout calibrations"], ["wifi", "Wi-Fi", "Identity and radio status"]];
     var navigation = '<nav class="config-nav-list" aria-label="Configuration areas">' + areas.map(function (area) {
@@ -284,7 +284,7 @@ const char APP_JS[] = R"JS((function () {
 
   function popUpTimingTable(side, title, points) {
     var rows = (points || []).map(function (point) {
-      return '<tr><td>' + Number(point.voltage_v).toFixed(1) + ' V</td><td>' + number(point.samples) +
+      return '<tr class="timing-data-row" data-timing-voltage="' + Number(point.voltage_v) + '" data-timing-ms="' + Number(point.down_time_ms) + '"><td>' + Number(point.voltage_v).toFixed(1) + ' V</td><td>' + number(point.samples) +
         '</td><td>' + number(point.down_time_ms) + ' ms</td><td><button class="timing-delete-row" type="button" data-timing-side="' + side + '" data-timing-dv="' + Math.round(Number(point.voltage_v) * 10) + '" aria-label="Delete ' + title + ' ' + Number(point.voltage_v).toFixed(1) + ' V row">&times;</button></td></tr>';
     }).join("");
     if (!rows) rows = '<tr><td colspan="4" class="timing-empty">No samples</td></tr>';
@@ -293,6 +293,14 @@ const char APP_JS[] = R"JS((function () {
 
   function popUpConfiguration(data) {
     var basics = checkbox("override_enabled", "Use fixed sleepy-eye position", data.sleepy_override_enabled, "Overrides the sleepy eye controls position switch.") + positionSelector(data.sleepy_override_position, !data.sleepy_override_enabled);
+    function alignmentSlider(name, title, value) {
+      return '<div class="adjustment-row"><div class="adjustment-heading"><label for="' + name + '">' + title + '</label><output data-adjustment-output="' + name + '"></output></div>' +
+        '<input class="adjustment-slider" id="' + name + '" name="' + name + '" type="range" min="-50" max="50" step="1" value="' + Number(value || 0) + '">' +
+        '<div class="adjustment-scale" aria-hidden="true"><span>Less open</span><span>Centered</span><span>More open</span></div></div>';
+    }
+    var alignment = '<section class="panel adjustments-panel popup-alignment-panel"><h2>Sleepy-eye alignment</h2><p>Fine-tune each pop-up if the two sides do not sit evenly. Changes apply the next time sleepy-eye mode moves the pop-ups.</p>' +
+      alignmentSlider("rh_offset_ms", "RH pop-up", data.rh_sleepy_eye_offset_ms) + alignmentSlider("lh_offset_ms", "LH pop-up", data.lh_sleepy_eye_offset_ms) +
+      '<div class="alignment-actions"><button class="button ghost" id="reset-alignment" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 12V5m0 7h7"/></svg>Center both</button></div><input name="brightness_percent" type="hidden" value="' + Number(data.illumination_brightness_percent) + '"></section>';
     var advanced = '<section class="advanced-panel"><button class="advanced-heading" id="advanced-toggle" type="button" aria-expanded="false" aria-controls="advanced-body"><svg class="advanced-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span>Advanced</span><svg class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
       '<div class="advanced-body" id="advanced-body" hidden>' +
       input("head_delay_ms", "Stable HEAD delay", data.light_switch_head_delay_ms, "number", 100, 5000, 1, "Time the light-switch must remain in the HEAD position to be acknowledged.", "ms") +
@@ -301,7 +309,7 @@ const char APP_JS[] = R"JS((function () {
       input("sensing_delay_us", "Pop-up sensing multiplex delay", data.sensing_delay_us, "number", 0, 5000, 1, "How long the controller waits for the position output to stabilize.", "\u00b5s") +
       '</div></section>' +
       '<dialog id="advanced-warning"><h2>Advanced settings</h2><p>This section is not intended for regular users. Contact <a href="mailto:sheep.celica@gmail.com">sheep.celica@gmail.com</a> before changing these settings.</p><div class="dialog-actions"><button class="button ghost" data-advanced-cancel type="button">Cancel</button><button class="button primary" data-advanced-confirm type="button">Continue</button></div></dialog>';
-    return '<form id="configuration-form" class="config-form popup-config-form" data-action="sleepy"><section class="panel popup-main-panel" aria-label="Pop-up behavior settings">' + basics + '</section>' + advanced + '<button class="button primary wide" type="submit">Save configuration</button></form>';
+    return '<form id="configuration-form" class="config-form popup-config-form" data-action="sleepy"><section class="panel popup-main-panel" aria-label="Pop-up behavior settings">' + basics + '</section>' + alignment + advanced + '<button class="button primary wide" type="submit">Save configuration</button></form>';
   }
 
   function safetyConfiguration(data) {
@@ -318,17 +326,9 @@ const char APP_JS[] = R"JS((function () {
   }
 
   function adjustmentsConfiguration(data) {
-    function slider(name, title, value) {
-      return '<div class="adjustment-row"><div class="adjustment-heading"><label for="' + name + '">' + title + '</label><output data-adjustment-output="' + name + '"></output></div>' +
-        '<input class="adjustment-slider" id="' + name + '" name="' + name + '" type="range" min="-50" max="50" step="1" value="' + Number(value || 0) + '">' +
-        '<div class="adjustment-scale" aria-hidden="true"><span>Less open</span><span>Centered</span><span>More open</span></div></div>';
-    }
     var brightness = '<section class="panel adjustments-panel"><h2>Illumination</h2><div class="adjustment-row"><div class="adjustment-heading"><label for="brightness-percent">LED brightness</label><output id="brightness-output">' + Number(data.illumination_brightness_percent) + '%</output></div>' +
-      '<input class="adjustment-slider" id="brightness-percent" name="brightness_percent" type="range" min="0" max="100" step="1" value="' + Number(data.illumination_brightness_percent) + '"><div class="adjustment-scale" aria-hidden="true"><span>Off</span><span>Full</span></div></div></section>';
-    var alignment = '<section class="panel adjustments-panel"><h2>Sleepy-eye alignment</h2><p>Fine-tune each pop-up if the two sides do not sit evenly. Changes apply the next time sleepy-eye mode moves the pop-ups.</p>' +
-      slider("rh_offset_ms", "RH pop-up", data.rh_sleepy_eye_offset_ms) + slider("lh_offset_ms", "LH pop-up", data.lh_sleepy_eye_offset_ms) +
-      '<button class="button ghost" id="reset-alignment" type="button">Center both</button></section>';
-    return '<form id="configuration-form" class="config-form adjustments-form" data-action="adjustments">' + brightness + alignment + '<button class="button primary wide" type="submit">Save adjustments</button></form>';
+      '<input class="adjustment-slider" id="brightness-percent" name="brightness_percent" type="range" min="0" max="100" step="1" value="' + Number(data.illumination_brightness_percent) + '"><div class="adjustment-scale" aria-hidden="true"><span>Off</span><span>Full</span></div></div><input name="rh_offset_ms" type="hidden" value="' + Number(data.rh_sleepy_eye_offset_ms || 0) + '"><input name="lh_offset_ms" type="hidden" value="' + Number(data.lh_sleepy_eye_offset_ms || 0) + '"></section>';
+    return '<form id="configuration-form" class="config-form adjustments-form" data-action="adjustments">' + brightness + '<button class="button primary wide" type="submit">Save LED settings</button></form>';
   }
 
   function wifiConfiguration(data) {
@@ -340,7 +340,10 @@ const char APP_JS[] = R"JS((function () {
       '<div class="wifi-password-field"><input id="wifi-password" name="wifi_password" type="password" placeholder="Enter new password" autocomplete="new-password" autocapitalize="none" spellcheck="false" minlength="8" maxlength="63" aria-describedby="wifi-password-hint">' +
       '<button class="wifi-reveal" id="wifi-reveal" type="button" aria-label="Show password" aria-pressed="false" title="Show password"><span aria-hidden="true">◉</span></button></div>' +
       '<small id="wifi-password-hint">8-63 printable ASCII characters. Leave empty to keep the current password.</small></div>';
-    return '<form id="configuration-form" class="config-form wifi-config-form" data-action="wifi"><section class="panel wifi-main-panel" aria-label="Wi-Fi settings">' + body + '</section><button class="button primary wide" type="submit">Save configuration</button></form>' + confirmationDialog("wifi-warning", "Disable Wi-Fi portal?", "The Wi-Fi will be disabled after next reboot. The only way to enable it will be to factory reset the controller by holding down the debug button for over 10 seconds.", "Disable Wi-Fi");
+    var split = body.indexOf('<div class="wifi-password-setting">');
+    var access = body.slice(0, split);
+    var security = body.slice(split);
+    return '<form id="configuration-form" class="config-form wifi-config-form" data-action="wifi"><section class="panel wifi-connectivity-panel" aria-labelledby="wifi-access-title"><header class="power-section-head"><h2 id="wifi-access-title">Portal access</h2></header>' + access + '</section><section class="panel wifi-security-panel" aria-labelledby="wifi-security-title"><header class="power-section-head"><h2 id="wifi-security-title">Network security</h2></header>' + security + '</section><button class="button primary wide" type="submit">Save configuration</button></form>' + confirmationDialog("wifi-warning", "Disable Wi-Fi portal?", "The Wi-Fi will be disabled after next reboot. The only way to enable it will be to factory reset the controller by holding down the debug button for over 10 seconds.", "Disable Wi-Fi");
   }
 
   function powerConfiguration(data) {
@@ -536,7 +539,7 @@ const char APP_JS[] = R"JS((function () {
     var ns = "http://www.w3.org/2000/svg";
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     var tables = Array.prototype.slice.call(document.querySelectorAll(".timing-section table"));
-    var series = tables.map(function (table, index) { return { cls: index ? "lh" : "rh", name: table.caption.textContent, points: Array.prototype.slice.call(table.tBodies[0].rows).filter(function (row) { return !row.classList.contains("timing-row-removed"); }).map(function (row) { return { v: parseFloat(row.cells[0].textContent), ms: parseFloat(row.cells[2].textContent) }; }).filter(function (point) { return isFinite(point.v) && isFinite(point.ms); }) }; });
+    var series = tables.map(function (table, index) { return { cls: index ? "lh" : "rh", name: table.caption.textContent, points: Array.prototype.slice.call(table.querySelectorAll("tbody .timing-data-row:not(.timing-row-removed)")).map(function (row) { return { v: Number(row.getAttribute("data-timing-voltage")), ms: Number(row.getAttribute("data-timing-ms")) }; }).filter(function (point) { return isFinite(point.v) && isFinite(point.ms); }) }; });
     var all = [].concat.apply([], series.map(function (item) { return item.points; }));
     if (!all.length) { svg.setAttribute("hidden", ""); return; }
     svg.removeAttribute("hidden");
@@ -762,25 +765,38 @@ const char APP_JS[] = R"JS((function () {
     }
     confirmToggle("wifi_enabled", "wifi-warning", false);
 
-    if (page === "configuration-adjustments") {
+    if (page === "configuration-adjustments" || page === "configuration-pop-up") {
       var brightnessSlider = form.elements.brightness_percent;
       var brightnessOutput = document.getElementById("brightness-output");
-      var syncBrightness = function () { brightnessOutput.textContent = brightnessSlider.value + "%"; brightnessSlider.setAttribute("aria-valuetext", brightnessSlider.value + " percent"); };
-      brightnessSlider.addEventListener("input", syncBrightness);
-      syncBrightness();
+      var paintSlider = function (slider) {
+        var value = Number(slider.value), min = Number(slider.min), max = Number(slider.max);
+        var percent = 100 * (value - min) / (max - min);
+        var origin = min < 0 && max > 0 ? 100 * -min / (max - min) : 0;
+        slider.style.setProperty("--fill-start", Math.min(origin, percent) + "%");
+        slider.style.setProperty("--fill-end", Math.max(origin, percent) + "%");
+      };
+      if (brightnessSlider && brightnessOutput) {
+        var syncBrightness = function () { brightnessOutput.textContent = brightnessSlider.value + "%"; brightnessSlider.setAttribute("aria-valuetext", brightnessSlider.value + " percent"); paintSlider(brightnessSlider); };
+        brightnessSlider.addEventListener("input", syncBrightness);
+        syncBrightness();
+      }
       ["rh_offset_ms", "lh_offset_ms"].forEach(function (name) {
         var slider = form.elements[name];
         var output = form.querySelector('[data-adjustment-output="' + name + '"]');
+        if (!slider || !output || slider.type === "hidden") return;
         var sync = function () {
           var value = Number(slider.value);
-          var label = value < 0 ? "Less open" : value > 0 ? "More open" : "Centered";
-          output.textContent = label;
-          slider.setAttribute("aria-valuetext", label);
+          var direction = value < 0 ? "less open" : "more open";
+          output.textContent = value === 0 ? "Centered" : (value > 0 ? "+" : "\u2212") + Math.abs(value) + " ms";
+          output.setAttribute("data-centered", String(value === 0));
+          slider.setAttribute("aria-valuetext", value === 0 ? "Centered" : Math.abs(value) + " milliseconds, " + direction);
+          paintSlider(slider);
         };
         slider.addEventListener("input", sync);
         sync();
       });
-      document.getElementById("reset-alignment").addEventListener("click", function () {
+      var resetAlignment = document.getElementById("reset-alignment");
+      if (resetAlignment) resetAlignment.addEventListener("click", function () {
         form.elements.rh_offset_ms.value = "0";
         form.elements.lh_offset_ms.value = "0";
         form.elements.rh_offset_ms.dispatchEvent(new Event("input"));
