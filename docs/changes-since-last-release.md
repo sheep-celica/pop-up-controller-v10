@@ -1,5 +1,8 @@
 # Changes Since Last Release
 
+- Added a verified shipment factory baseline in a dedicated NVS partition; factory reset now restores shipment-time Wi-Fi credentials, paired remote, manufacturing identity, and electrical calibration instead of preserving later customer changes, while continuing to preserve lifetime statistics.
+- Added factory-baseline identity, pairing, calibration, manufacturing data, and Wi-Fi credentials to version 2 controller JSON exports.
+
 - Preserved the provisioned Wi-Fi password through factory reset and re-enabled Wi-Fi so the controller's printed connection QR remains valid.
 - Added manufacturing-token shipment finalization to the Calibration page, including read-only portal inspection and an automatic timestamped JSON export after cleanup.
 - Expanded shipment cleanup to clear diagnostic records while preserving manufacturing data, paired remote identity, electrical calibration, and Wi-Fi identity/password.

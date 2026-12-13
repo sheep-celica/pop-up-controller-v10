@@ -20,6 +20,7 @@
 #include "services/io/power.h"
 #include "services/logging/error_code.h"
 #include "services/logging/logging.h"
+#include "services/maintenance/factory_baseline.h"
 #include "services/maintenance/shipment_finalization.h"
 #include "services/pop_up_control/pop_up_control.h"
 #include "services/utilities/controller_status.h"
@@ -633,13 +634,15 @@ namespace
         float battery_a = 1.0f;
         float battery_b = 0.0f;
         const bool battery_calibrated = get_battery_voltage_calibration(battery_a, battery_b);
+        FactoryBaseline factory_baseline;
+        const bool factory_baseline_valid = load_factory_baseline(factory_baseline);
         const PortalSnapshot snapshot = copy_snapshot();
         const String requested_generated_at = s_http.hasArg("generated_at") ? s_http.arg("generated_at") : String();
         const String generated_at = is_browser_iso_timestamp(requested_generated_at) ? requested_generated_at : String();
 
         String body;
         body.reserve(12000);
-        body = "{\n  \"export\":{\"schema\":\"popup-controller-export\",\"schema_version\":1";
+        body = "{\n  \"export\":{\"schema\":\"popup-controller-export\",\"schema_version\":2";
         body += ",\"generated_at\":" + (generated_at.length() ? json_string(generated_at.c_str()) : String("null"));
         body += ",\"generated_at_source\":" + json_string(generated_at.length() ? "browser" : "unavailable");
         body += ",\"controller_uptime_ms\":" + String(millis());
@@ -674,6 +677,34 @@ namespace
         body += ",\"board_revision\":" + json_string(manufacturing.board_revision);
         body += ",\"car_model\":" + json_string(manufacturing.car_model);
         body += ",\"initial_firmware\":" + json_string(manufacturing.initial_fw_version) + "}";
+
+        body += ",\n  \"factory_baseline\":{\"valid\":" + String(bool_json(factory_baseline_valid));
+        if (factory_baseline_valid) {
+            body += ",\"format_version\":" + String(factory_baseline.format_version);
+            body += ",\"captured_by_firmware\":" + json_string(factory_baseline.captured_by_firmware);
+            body += ",\"wifi\":{\"unique_id\":" + json_string(factory_baseline.wifi_unique_id);
+            body += ",\"ssid\":" + json_string(factory_baseline.wifi_ssid);
+            body += ",\"password\":" + json_string(factory_baseline.wifi_password) + "}";
+            body += ",\"remote\":{\"paired\":" + String(bool_json(factory_baseline.paired_remote_present));
+            body += ",\"paired_remote_id\":" + String(factory_baseline.paired_remote_id);
+            body += ",\"module_installed\":" + String(bool_json(factory_baseline.remote_module_installed)) + "}";
+            body += ",\"battery_voltage\":{\"calibrated\":" + String(bool_json(factory_baseline.battery_calibrated));
+            body += ",\"scale_a\":" + String(factory_baseline.battery_a, 6);
+            body += ",\"offset_b\":" + String(factory_baseline.battery_b, 6) + "}";
+            body += ",\"motor_current\":{\"calibrated\":" + String(bool_json(factory_baseline.motor_calibrated));
+            body += ",\"rh\":{\"scale\":" + String(factory_baseline.rh_current_scale, 6);
+            body += ",\"offset_a\":" + String(factory_baseline.rh_current_offset_a, 6) + "}";
+            body += ",\"lh\":{\"scale\":" + String(factory_baseline.lh_current_scale, 6);
+            body += ",\"offset_a\":" + String(factory_baseline.lh_current_offset_a, 6) + "}}";
+            body += ",\"manufacturing\":{\"locked\":" + String(bool_json(factory_baseline.manufacturing_locked));
+            body += ",\"manufacture_date\":" + json_string(factory_baseline.manufacture_date);
+            body += ",\"serial_number\":" + json_string(factory_baseline.serial_number);
+            body += ",\"board_serial\":" + json_string(factory_baseline.board_serial);
+            body += ",\"board_revision\":" + json_string(factory_baseline.board_revision);
+            body += ",\"car_model\":" + json_string(factory_baseline.car_model);
+            body += ",\"initial_firmware\":" + json_string(factory_baseline.initial_firmware) + "}";
+        }
+        body += "}";
 
         body += ",\n  \"configuration\":{";
         body += "\"sleepy_eye_with_headlights\":" + String(bool_json(is_sleepy_eye_mode_with_headlights_allowed()));

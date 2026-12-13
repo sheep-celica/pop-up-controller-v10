@@ -31,6 +31,8 @@ It clears:
 
 On Wi-Fi boards, a valid password must be provisioned before finalization. The Calibration page exposes **Finalize for shipment** while manufacturing access is active. After the cleanup succeeds, the browser automatically downloads a timestamped JSON export of the cleaned state.
 
+Finalization also writes and verifies a versioned factory baseline in the dedicated `factory_nvs` partition before reporting success. The baseline records manufacturing identity, Wi-Fi identity and password, paired remote identity, remote-module installation, and battery-voltage and motor-current calibration. JSON exports include these factory values. Factory reset erases the operational NVS partition, restores this shipment baseline, and restores the lifetime statistics captured immediately before the reset. It does not preserve other values changed later by the customer. Shipment finalization itself still clears statistics, and statistics are not part of the factory baseline.
+
 After completion, the firmware enters a RAM-only read-only maintenance mode. Runtime input handling, pop-up updates, fault polling, LED updates, statistics updates, automatic shutdown, reboot, power-off, and write commands are disabled. Read-only serial commands remain available for final inspection, including `printEverything`, calibration print commands, `printErrors`, and `printStatisticalData`. An already-running Wi-Fi portal remains available for read-only inspection and repeated exports until power is disconnected.
 
 The command does not power the board off. Disconnect the board's power manually after inspection. This prevents the normal shutdown path from writing any cleared runtime state back to NVS.
@@ -39,4 +41,4 @@ The maintenance mode is not persisted. A reboot returns the firmware to normal o
 
 ## Erase all NVS
 
-The separate hidden `clearAllNvs <password>` command erases the complete NVS partition, including manufacturing data and all calibration data, then reboots. It is intended only for service or development use.
+The separate hidden `clearAllNvs <password>` command erases both the operational and factory-baseline NVS partitions, including manufacturing data and all calibration data, then reboots. It is intended only for service or development use.

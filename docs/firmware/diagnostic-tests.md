@@ -2,7 +2,7 @@
 
 Run these tests only while the car is parked. The light-switch test retains normal pop-up control, so the lights may move as you operate the switch. The motor test moves the pop-ups automatically.
 
-The debug button no longer enters diagnostic mode. Its only function is factory reset: with the light switch fully **OFF**, hold the button continuously for at least 10 seconds. Releasing it earlier does nothing. Factory reset clears pop-up timing calibration, configuration, errors, diagnostic records, and pairing, while preserving lifetime statistics, battery and motor-current calibration, manufacturing data, and the Wi-Fi unique ID/password. Wi-Fi is re-enabled so the provisioned connection QR remains valid.
+The debug button no longer enters diagnostic mode. Its only function is factory reset: with the light switch fully **OFF**, hold the button continuously for at least 10 seconds. Releasing it earlier does nothing. Factory reset clears pop-up timing calibration, customer configuration, errors, and diagnostic records, then restores manufacturing data, paired remote identity, Wi-Fi credentials, and battery and motor-current calibration from the shipment baseline while preserving current lifetime statistics. Wi-Fi is re-enabled so the shipment connection QR remains valid.
 
 Illumination indicates diagnostic state at full PWM brightness, overriding the normal light-switch and potentiometer behavior:
 

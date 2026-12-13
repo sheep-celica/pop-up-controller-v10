@@ -12,6 +12,7 @@
 #include "services/pop_up_control/pop_up_control.h"
 #include "services/io/power.h"
 #include "services/wifi/wifi_identity.h"
+#include "services/maintenance/factory_baseline.h"
 
 namespace {
     bool s_shipment_finalization_mode = false;
@@ -114,6 +115,13 @@ bool finalize_for_shipment()
         return false;
     }
 
+    if (!save_factory_baseline())
+    {
+        LOG("Shipment finalization failed: could not save and verify the factory baseline.");
+        s_status = ShipmentFinalizationStatus::FAILED;
+        return false;
+    }
+
     RH_POP_UP.reset_timeout();
     LH_POP_UP.reset_timeout();
     clear_motor_stall_faults();
@@ -123,7 +131,7 @@ bool finalize_for_shipment()
     s_status = ShipmentFinalizationStatus::SUCCEEDED;
 
     LOG("Shipment finalization succeeded.");
-    LOG("Preserved: manufacturing data, paired remote, Wi-Fi identity/password, battery calibration, and motor calibration.");
+    LOG("Factory baseline saved: manufacturing data, paired remote, Wi-Fi identity/password, battery calibration, and motor calibration.");
     LOG("Cleared: errors, diagnostics, all statistics, manufacturing-test configuration, and RH/LH pop-up timing calibration.");
     LOG("Read-only maintenance mode active. Disconnect power when inspection is complete.");
     return true;

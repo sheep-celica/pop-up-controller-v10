@@ -49,7 +49,7 @@ OTA is streamed into the inactive application partition. While an update session
 
 Persistent state is intentionally owned by the relevant service rather than by command or portal code. NVS includes settings, calibration, timing tables, statistics, error history, diagnostic results, manufacturing data, remote pairing, power configuration, and Wi-Fi identity/configuration.
 
-Reset behavior is not uniform: factory reset preserves manufacturing data, electrical calibration, lifetime statistics, and the stable Wi-Fi ID/password but clears remote pairing; shipment finalization preserves manufacturing/electrical data, paired remote identity, and provisioned Wi-Fi identity but clears statistics, errors, diagnostics, customer configuration, and learned timing; and a full NVS erase removes everything. A full erase must restart directly with `ESP.restart()` because normal reboot and power helpers save state before exiting.
+Reset behavior is not uniform: shipment finalization clears statistics, errors, diagnostics, customer configuration, and learned timing, then records manufacturing identity, electrical calibration, paired remote identity, and provisioned Wi-Fi credentials in a dedicated factory NVS partition. Factory reset preserves the current lifetime statistics, erases operational NVS, restores the shipment baseline, and then restores those statistics. The service-only full NVS erase clears both operational data and the factory partition. Destructive erase flows must restart directly with `ESP.restart()` because normal reboot and power helpers save state before exiting.
 
 ## Release Packaging
 

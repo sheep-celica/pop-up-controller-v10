@@ -72,6 +72,13 @@ namespace {
             return;
         }
 
+        const esp_err_t factory_erase_result = nvs_flash_erase_partition("factory_nvs");
+        if (factory_erase_result != ESP_OK) {
+            LOG("clearAllNvs failed: factory baseline erase returned %ld.",
+                static_cast<long>(factory_erase_result));
+            return;
+        }
+
         // Do not use reboot_controller() here because the normal power-off path saves state back into NVS.
         LOG("clearAllNvs succeeded: all NVS data erased. Rebooting now.");
         Serial.flush();
