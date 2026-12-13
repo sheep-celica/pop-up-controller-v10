@@ -16,6 +16,7 @@ The firmware runs on an ESP32-based controller board and adds features beyond th
 - pop-up headlight control from the factory light switch inputs
 - wink control for right, left, or both pop-ups
 - sleepy-eye mode with adjustable position
+- Revision F web adjustments for LED brightness and independent RH/LH sleepy-eye alignment
 - optional external remote inputs
 - stored calibration, persistent settings and statistics in NVS
 - serial commands for communication with the [Pop-up Controller V10 Application](https://github.com/sheep-celica/Pop-up-controller-V10-Application)

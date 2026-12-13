@@ -60,6 +60,8 @@ namespace {
         kTestMotorCurrentCommandDefinition,
         kPrintMotorStallProtectionCommandDefinition,
         kWriteMotorStallProtectionCommandDefinition,
+        kPrintAdjustmentsCommandDefinition,
+        kWriteAdjustmentsCommandDefinition,
     };
 }
 

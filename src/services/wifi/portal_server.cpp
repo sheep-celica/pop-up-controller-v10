@@ -8,9 +8,13 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <cmath>
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
 #include <cstring>
 
 #include "services/diagnostics/diagnostics.h"
+#include "services/adjustments/adjustments.h"
 #include "services/inputs/light_switch_service.h"
 #include "services/inputs/remote_input_pins.h"
 #include "services/inputs/remote_input_actions.h"
@@ -1014,6 +1018,10 @@ namespace
         body += "\"sleepy_headlights\":" + String(bool_json(is_sleepy_eye_mode_with_headlights_allowed()));
         body += ",\"sleepy_override_enabled\":" + String(bool_json(is_sleepy_eye_position_override_enabled()));
         body += ",\"sleepy_override_position\":" + String(get_sleepy_eye_position_override());
+        const AdjustmentsConfiguration adjustments = get_adjustments_configuration();
+        body += ",\"illumination_brightness_percent\":" + String(adjustments.illumination_brightness_percent);
+        body += ",\"rh_sleepy_eye_offset_ms\":" + String(adjustments.rh_sleepy_eye_offset_ms);
+        body += ",\"lh_sleepy_eye_offset_ms\":" + String(adjustments.lh_sleepy_eye_offset_ms);
         body += ",\"sensing_debounce_ms\":" + String(get_pop_up_min_state_persist_ms());
         body += ",\"sensing_delay_us\":" + String(get_pop_up_sensing_delay_us());
         body += ",\"pop_up_timeout_ms\":" + String(get_pop_up_timeout_ms());
@@ -1089,6 +1097,18 @@ namespace
 
     bool arg_bool(const char* name) { return s_http.arg(name) == "true" || s_http.arg(name) == "1" || s_http.arg(name) == "on"; }
 
+    bool arg_int(const char* name, int& value)
+    {
+        if (!s_http.hasArg(name)) return false;
+        const String text = s_http.arg(name);
+        errno = 0;
+        char* end = nullptr;
+        const long parsed = strtol(text.c_str(), &end, 10);
+        if (errno != 0 || end == text.c_str() || *end != '\0' || parsed < INT_MIN || parsed > INT_MAX) return false;
+        value = static_cast<int>(parsed);
+        return true;
+    }
+
     void update_configuration()
     {
         const String action = s_http.arg("action");
@@ -1126,6 +1146,22 @@ namespace
             if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
             s_http.send(202, "application/json", "{\"accepted\":true}");
             return;
+        }
+        else if (action == "adjustments")
+        {
+            int brightness = 0;
+            int rh_offset = 0;
+            int lh_offset = 0;
+            if (!arg_int("brightness_percent", brightness) || !arg_int("rh_offset_ms", rh_offset) || !arg_int("lh_offset_ms", lh_offset) ||
+                brightness < 0 || brightness > 100 ||
+                rh_offset < -config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS || rh_offset > config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS ||
+                lh_offset < -config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS || lh_offset > config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS) {
+                s_http.send(400, "application/json", "{\"error\":\"Adjustment outside allowed range\"}"); return;
+            }
+            command.type = PortalCommandType::SET_ADJUSTMENTS;
+            command.values8[0] = static_cast<uint8_t>(brightness);
+            command.values32[0] = static_cast<uint32_t>(static_cast<int32_t>(rh_offset));
+            command.values32[1] = static_cast<uint32_t>(static_cast<int32_t>(lh_offset));
         }
         else if (action == "safety")
         {
@@ -1398,7 +1434,7 @@ namespace
         s_http.on("/assets/app.js", HTTP_GET, [] {
             send_revalidated_asset("application/javascript; charset=utf-8", portal_assets::APP_JS);
         });
-        const char* pages[] = {"statistics", "manufacturing", "errors", "configuration", "configuration-pop-up", "configuration-inputs", "configuration-safety", "configuration-power", "configuration-calibration", "configuration-wifi", "diagnostics"};
+        const char* pages[] = {"statistics", "manufacturing", "errors", "configuration", "configuration-pop-up", "configuration-adjustments", "configuration-inputs", "configuration-safety", "configuration-power", "configuration-calibration", "configuration-wifi", "diagnostics"};
         for (const char* page : pages)
         {
             const String path = String('/') + page;

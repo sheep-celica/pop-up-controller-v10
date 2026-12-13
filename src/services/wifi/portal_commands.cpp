@@ -16,6 +16,7 @@
 #include "services/logging/logging.h"
 #include "services/maintenance/factory_reset.h"
 #include "services/maintenance/shipment_finalization.h"
+#include "services/adjustments/adjustments.h"
 #include "services/pop_up_control/pop_up_control.h"
 #include "services/utilities/controller_status.h"
 #include "services/utilities/utilities.h"
@@ -100,6 +101,11 @@ void process_portal_commands()
             case PortalCommandType::SET_LIGHT_SWITCH_DELAYS:
                 saved = set_light_switch_head_delay_ms(command.values32[0]) &&
                         set_light_switch_off_delay_ms(command.values32[1]); break;
+            case PortalCommandType::SET_ADJUSTMENTS:
+                saved = save_adjustments_configuration({
+                    command.values8[0],
+                    static_cast<int16_t>(static_cast<int32_t>(command.values32[0])),
+                    static_cast<int16_t>(static_cast<int32_t>(command.values32[1]))}); break;
             case PortalCommandType::SET_REMOTE_HEADLIGHTS:
                 saved = set_remote_inputs_with_headlights_allowed(command.enabled); break;
             case PortalCommandType::SET_REMOTE_MAPPING:

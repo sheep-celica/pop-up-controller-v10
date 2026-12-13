@@ -13,6 +13,7 @@
 #include "services/io/power.h"
 #include "services/wifi/wifi_identity.h"
 #include "services/maintenance/factory_baseline.h"
+#include "services/adjustments/adjustments.h"
 
 namespace {
     bool s_shipment_finalization_mode = false;
@@ -86,6 +87,13 @@ bool finalize_for_shipment()
     if (!reset_pop_up_configuration_to_defaults())
     {
         LOG("Shipment finalization failed: could not reset pop-up configuration.");
+        s_status = ShipmentFinalizationStatus::FAILED;
+        return false;
+    }
+
+    if (!reset_adjustments_configuration_to_defaults())
+    {
+        LOG("Shipment finalization failed: could not reset user adjustments.");
         s_status = ShipmentFinalizationStatus::FAILED;
         return false;
     }

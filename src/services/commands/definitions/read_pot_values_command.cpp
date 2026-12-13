@@ -76,8 +76,8 @@ namespace {
                 static_cast<uint8_t>(config::pins::internal_expander::POP_UP_OFFSET_POT_PIN));
             const float rh_offset_ratio = clamp_pot_ratio(rh_offset_volts);
             const int rh_offset_ms = static_cast<int>(
-                rh_offset_ratio * config::pop_up::RH_POP_UP_OFFSET_RANGE_MS * 2.0f -
-                config::pop_up::RH_POP_UP_OFFSET_RANGE_MS);
+                rh_offset_ratio * config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS * 2.0f -
+                config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS);
 
             LOG(
                 "POT_VALUES rh_offset_supported=true rh_offset_volts=%.3f rh_offset_ms=%d "
@@ -90,8 +90,8 @@ namespace {
                 "RH offset pot: %.3f V -> %d ms (-%lu to +%lu ms)",
                 rh_offset_volts,
                 rh_offset_ms,
-                static_cast<unsigned long>(config::pop_up::RH_POP_UP_OFFSET_RANGE_MS),
-                static_cast<unsigned long>(config::pop_up::RH_POP_UP_OFFSET_RANGE_MS));
+                static_cast<unsigned long>(config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS),
+                static_cast<unsigned long>(config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS));
         }
         else
         {

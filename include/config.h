@@ -22,7 +22,7 @@ namespace config
         constexpr uint32_t DELAY_TO_GO_UP_MS                = 100;
         constexpr uint32_t LIGHT_SWITCH_DELAY_MIN_MS        = 100;
         constexpr uint32_t LIGHT_SWITCH_DELAY_MAX_MS        = 5000;
-        constexpr uint32_t RH_POP_UP_OFFSET_RANGE_MS        = 50;   // Allows for adjustment between -50 to 50 ms using the OFFSET potentiomer
+        constexpr int16_t  SLEEPY_EYE_OFFSET_MAX_MS         = 50;
         constexpr uint8_t  SLEEPY_EYE_POSITION_MIN          = 0;
         constexpr uint8_t  SLEEPY_EYE_POSITION_MAX          = 6;
         constexpr uint8_t  DEFAULT_SLEEPY_EYE_POSITION_OVERRIDE = 3;
@@ -87,12 +87,21 @@ namespace config
 
     namespace persistence
     {
+        constexpr const char* ADJUSTMENTS_NAMESPACE     = "adjustments";
         constexpr const char* SLEEPY_EYE_NAMESPACE       = "sleepy_cfg";
         constexpr const char* POP_UP_RUNTIME_NAMESPACE   = "popup_cfg";
         constexpr const char* POWER_NAMESPACE            = "power_cfg";
         constexpr const char* REMOTE_INPUT_NAMESPACE     = "remote_in";
         constexpr const char* REMOTE_ACTION_NAMESPACE    = "remote_action";
         constexpr const char* REMOTE_RADIO_NAMESPACE     = "remote_radio";
+    }
+
+    namespace adjustments
+    {
+        constexpr uint8_t DEFAULT_ILLUMINATION_BRIGHTNESS_PERCENT = 100;
+        constexpr uint8_t MIN_ILLUMINATION_BRIGHTNESS_PERCENT = 0;
+        constexpr uint8_t MAX_ILLUMINATION_BRIGHTNESS_PERCENT = 100;
+        constexpr int16_t DEFAULT_SLEEPY_EYE_OFFSET_MS = 0;
     }
 
     namespace motors

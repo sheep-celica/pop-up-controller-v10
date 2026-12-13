@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <math.h>
 #include "services/logging/logging.h"
+#include "services/adjustments/adjustments.h"
 
 // Illumination LEDC channel is configured in `config.h` under pins::illumination::LEDC_CHANNEL_ILLUM
 
@@ -77,7 +78,7 @@ static bool are_pop_up_targets_idle()
 static uint32_t read_illumination_pot_target_duty(float* out_volts, float* out_ratio, float* out_adjusted)
 {
 #if POPUP_CONTROLLER_BOARD_USES_LOCAL_TCA6408A
-    const float volts = 3.3f;
+    const float volts = get_adjustments_configuration().illumination_brightness_percent * 3.3f / 100.0f;
 #else
     // Read potentiometer that adjusts LED brightness
     const float volts = internal_ads.readAnalogVolts(static_cast<uint8_t>(config::pins::internal_expander::LED_ADJUST_POT_PIN));

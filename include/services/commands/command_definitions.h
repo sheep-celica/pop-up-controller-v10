@@ -58,3 +58,5 @@ extern const CommandDefinition kPrintMotorCurrentCalibrationCommandDefinition;
 extern const CommandDefinition kTestMotorCurrentCommandDefinition;
 extern const CommandDefinition kPrintMotorStallProtectionCommandDefinition;
 extern const CommandDefinition kWriteMotorStallProtectionCommandDefinition;
+extern const CommandDefinition kPrintAdjustmentsCommandDefinition;
+extern const CommandDefinition kWriteAdjustmentsCommandDefinition;

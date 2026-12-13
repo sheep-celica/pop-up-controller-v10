@@ -47,7 +47,7 @@ The four logical remote inputs provide:
 
 - sleepy-eye mode uses stored timing and live measurements to target an intermediate position
 - the firmware continuously builds timing calibration data and uses it to better match the intermediate position of both pop-ups
-- if the intermediate positions still do not match well enough, the on-board offset potentiometer can be adjusted to fine-tune the result
+- if the intermediate positions still do not match well enough, each side can be fine-tuned from **Configuration → Adjustments** on Revision F; older boards retain the RH on-board offset potentiometer
 - sleepy-eye operation can be restricted while the headlights are active
 - that safety behavior is configurable and stored persistently
 - the active sleepy-eye mode is saved before sleep or shutdown and restored on startup

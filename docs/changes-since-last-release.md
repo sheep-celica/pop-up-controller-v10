@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- Replaced the removed Revision F LED-brightness and RH offset potentiometers with persistent web adjustments, and added independent RH/LH sleepy-eye alignment controls from less open to more open.
+
 - Added a verified shipment factory baseline in a dedicated NVS partition; factory reset now restores shipment-time Wi-Fi credentials, paired remote, manufacturing identity, and electrical calibration instead of preserving later customer changes, while continuing to preserve lifetime statistics.
 - Added factory-baseline identity, pairing, calibration, manufacturing data, and Wi-Fi credentials to version 2 controller JSON exports.
 

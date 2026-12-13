@@ -20,8 +20,8 @@ The firmware currently works with logical groups such as:
 The internal ADS7138 is used for a mix of analog inputs, digital inputs, and LED outputs, including:
 
 - battery-voltage measurement
-- LED brightness adjustment input
-- pop-up offset adjustment input
+- LED brightness adjustment input on revisions fitted with the physical potentiometer; Revision F uses the web adjustment
+- RH pop-up offset adjustment input on revisions fitted with the physical potentiometer; Revision F provides independent RH/LH web adjustments
 - debug button input
 - status, input, error, and sleepy-eye indicator LEDs
 

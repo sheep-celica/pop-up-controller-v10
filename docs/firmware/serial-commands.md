@@ -51,6 +51,9 @@ In normal use, this interface is mainly there so the [Pop-up Controller V10 Appl
 
 ## Runtime Configuration
 
+- `printAdjustments`: prints the saved illumination brightness and RH/LH sleepy-eye offsets
+- `writeAdjustments <brightness_percent> <rh_offset_ms> <lh_offset_ms>`: saves illumination brightness (`0..100`) and independent sleepy-eye alignment offsets (`-50..50`; negative is less open and positive is more open)
+
 - `printPopUpMinStatePersistMs`: prints the current pop-up state-persistence filter value
 - `writePopUpMinStatePersistMs <milliseconds>`: sets the pop-up state-persistence filter value
 - `printPopUpSensingDelayUs`: prints the current sensing settle delay
