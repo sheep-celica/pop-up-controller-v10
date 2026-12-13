@@ -6,6 +6,8 @@ Current base release: `v2.5.0`.
 
 ## Unreleased
 
+- Added human-readable, versioned JSON controller-data exports from the Controller information and Diagnostics portal pages, including browser time, identity, configuration, calibration, statistics, errors, remote details, and live health data without exporting the Wi-Fi password.
+
 - Restored the classic Revision F build target by correcting its board-profile path.
 - Removed obsolete production-main backup, PlatformIO boilerplate, and unreferenced legacy verification harnesses.
 - Removed the obsolete first-generation embedded portal script that was no longer served.

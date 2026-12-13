@@ -20,6 +20,7 @@
 #include "services/io/power.h"
 #include "services/logging/error_code.h"
 #include "services/logging/logging.h"
+#include "services/maintenance/shipment_finalization.h"
 #include "services/pop_up_control/pop_up_control.h"
 #include "services/utilities/controller_status.h"
 #include "services/utilities/temperature.h"
@@ -104,6 +105,100 @@ namespace
         }
         result += '"';
         return result;
+    }
+
+    String pretty_json(const String& input)
+    {
+        String output;
+        output.reserve(input.length() * 2U);
+        uint16_t indent = 0;
+        bool in_string = false;
+        bool escaped = false;
+
+        auto append_indent = [&]() {
+            for (uint16_t i = 0; i < indent; ++i) output += "  ";
+        };
+        auto next_non_whitespace = [&](size_t from) {
+            while (from < input.length() && (input[from] == ' ' || input[from] == '\n' ||
+                   input[from] == '\r' || input[from] == '\t')) ++from;
+            return from < input.length() ? input[from] : '\0';
+        };
+
+        for (size_t i = 0; i < input.length(); ++i)
+        {
+            const char c = input[i];
+            if (in_string)
+            {
+                output += c;
+                if (escaped) escaped = false;
+                else if (c == '\\') escaped = true;
+                else if (c == '"') in_string = false;
+                continue;
+            }
+            if (c == '"')
+            {
+                in_string = true;
+                output += c;
+            }
+            else if (c == '{' || c == '[')
+            {
+                output += c;
+                const char closing = c == '{' ? '}' : ']';
+                if (next_non_whitespace(i + 1) != closing)
+                {
+                    output += '\n';
+                    ++indent;
+                    append_indent();
+                }
+            }
+            else if (c == '}' || c == ']')
+            {
+                const char opening = c == '}' ? '{' : '[';
+                size_t previous = output.length();
+                while (previous > 0 && (output[previous - 1] == ' ' || output[previous - 1] == '\n')) --previous;
+                if (previous == 0 || output[previous - 1] != opening)
+                {
+                    output += '\n';
+                    if (indent > 0) --indent;
+                    append_indent();
+                }
+                output += c;
+            }
+            else if (c == ',')
+            {
+                output += ",\n";
+                append_indent();
+            }
+            else if (c == ':') output += ": ";
+            else if (c != ' ' && c != '\n' && c != '\r' && c != '\t') output += c;
+        }
+        output += '\n';
+        return output;
+    }
+
+    bool is_browser_iso_timestamp(const String& value)
+    {
+        if (value.length() != 24 || value[4] != '-' || value[7] != '-' || value[10] != 'T' ||
+            value[13] != ':' || value[16] != ':' || value[19] != '.' || value[23] != 'Z') return false;
+        for (size_t i = 0; i < value.length(); ++i)
+        {
+            if (i == 4 || i == 7 || i == 10 || i == 13 || i == 16 || i == 19 || i == 23) continue;
+            if (value[i] < '0' || value[i] > '9') return false;
+        }
+        return true;
+    }
+
+    String filename_component(const char* value)
+    {
+        String result(value ? value : "");
+        for (size_t i = 0; i < result.length(); ++i)
+        {
+            const char c = result[i];
+            const bool safe = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                (c >= '0' && c <= '9') || c == '-' || c == '_';
+            if (!safe) result.setCharAt(i, '-');
+        }
+        return result.length() ? result : String("unknown");
     }
 
     const char* bool_json(bool value) { return value ? "true" : "false"; }
@@ -488,6 +583,204 @@ namespace
         }
         body += "]}";
         s_http.send(200, "application/json", body);
+    }
+
+    void send_data_export()
+    {
+        const ManufacturingData manufacturing = get_manufacturing_data();
+        const WifiServiceStatus wifi = get_wifi_service_status();
+        const StatisticsCounters& counters = statistics_manager.counters();
+        const RemoteInputPinMapping input_mapping = get_remote_input_pin_mapping();
+        const RemoteInputActionMapping action_mapping = get_remote_input_action_mapping();
+        const PowerConfiguration power = get_power_configuration();
+        MotorStallProtectionConfig stall{};
+        const bool stall_supported = get_motor_stall_protection_config(stall);
+        float battery_a = 1.0f;
+        float battery_b = 0.0f;
+        const bool battery_calibrated = get_battery_voltage_calibration(battery_a, battery_b);
+        const PortalSnapshot snapshot = copy_snapshot();
+        const String requested_generated_at = s_http.hasArg("generated_at") ? s_http.arg("generated_at") : String();
+        const String generated_at = is_browser_iso_timestamp(requested_generated_at) ? requested_generated_at : String();
+
+        String body;
+        body.reserve(12000);
+        body = "{\n  \"export\":{\"schema\":\"popup-controller-export\",\"schema_version\":1";
+        body += ",\"generated_at\":" + (generated_at.length() ? json_string(generated_at.c_str()) : String("null"));
+        body += ",\"generated_at_source\":" + json_string(generated_at.length() ? "browser" : "unavailable");
+        body += ",\"controller_uptime_ms\":" + String(millis());
+        body += ",\"restoration_supported\":false}";
+
+        body += ",\n  \"identity\":{\"firmware_version\":" + json_string(get_current_build_version());
+        body += ",\"build_timestamp\":" + json_string(get_current_build_timestamp());
+        body += ",\"board_name\":" + json_string(config::board::DISPLAY_NAME);
+        body += ",\"board_id\":" + json_string(config::board::ID);
+        body += ",\"hardware_revision\":" + json_string(config::board::HARDWARE_REVISION);
+        body += ",\"wifi_unique_id\":" + json_string(wifi.unique_id);
+        body += ",\"ssid\":" + json_string(wifi.ssid) + "}";
+
+        body += ",\n  \"capabilities\":{";
+        body += "\"wifi\":" + String(bool_json(config::features::HAS_WIFI));
+        body += ",\"web_ota\":" + String(bool_json(config::features::HAS_WEB_OTA));
+        body += ",\"power_latch\":" + String(bool_json(config::features::HAS_POWER_LATCH));
+        body += ",\"deep_sleep_wake\":" + String(bool_json(config::features::HAS_DEEP_SLEEP_WAKE));
+        body += ",\"external_remote_expander\":" + String(bool_json(config::features::HAS_EXTERNAL_REMOTE_EXPANDER));
+        body += ",\"external_remote_module\":" + String(bool_json(config::features::HAS_EXTERNAL_REMOTE_MODULE));
+        body += ",\"fault_expander\":" + String(bool_json(config::features::HAS_FAULT_EXPANDER));
+        body += ",\"local_io_expander\":" + String(bool_json(config::features::HAS_LOCAL_TCA6408A));
+        body += ",\"modern_motor_driver\":" + String(bool_json(config::features::HAS_DRV8243_MOTOR_DRIVER));
+        body += ",\"ambient_temperature_sensor\":" + String(bool_json(config::hardware::temperature::HAS_AMBIENT_SENSOR));
+        body += ",\"hotspot_temperature_sensor\":" + String(bool_json(config::hardware::temperature::HAS_HOTSPOT_SENSOR)) + "}";
+
+        body += ",\n  \"manufacturing\":{\"loaded\":" + String(bool_json(manufacturing.loaded));
+        body += ",\"locked\":" + String(bool_json(manufacturing.locked));
+        body += ",\"manufacture_date\":" + json_string(manufacturing.manufacture_date);
+        body += ",\"serial_number\":" + json_string(manufacturing.serial_number);
+        body += ",\"board_serial\":" + json_string(manufacturing.board_serial);
+        body += ",\"board_revision\":" + json_string(manufacturing.board_revision);
+        body += ",\"car_model\":" + json_string(manufacturing.car_model);
+        body += ",\"initial_firmware\":" + json_string(manufacturing.initial_fw_version) + "}";
+
+        body += ",\n  \"configuration\":{";
+        body += "\"sleepy_eye_with_headlights\":" + String(bool_json(is_sleepy_eye_mode_with_headlights_allowed()));
+        body += ",\"sleepy_eye_override_enabled\":" + String(bool_json(is_sleepy_eye_position_override_enabled()));
+        body += ",\"sleepy_eye_override_position\":" + String(get_sleepy_eye_position_override());
+        body += ",\"pop_up_min_state_persist_ms\":" + String(get_pop_up_min_state_persist_ms());
+        body += ",\"pop_up_sensing_delay_us\":" + String(get_pop_up_sensing_delay_us());
+        body += ",\"pop_up_timeout_ms\":" + String(get_pop_up_timeout_ms());
+        body += ",\"light_switch_head_delay_ms\":" + String(get_light_switch_head_delay_ms());
+        body += ",\"light_switch_off_delay_ms\":" + String(get_light_switch_off_delay_ms());
+        body += ",\"remote_inputs_with_headlights\":" + String(bool_json(are_remote_inputs_with_headlights_allowed()));
+        body += ",\"remote_input_pins\":[" + String(input_mapping.remote_input_1) + "," + String(input_mapping.remote_input_2) + "," + String(input_mapping.remote_input_3) + "," + String(input_mapping.remote_input_4) + "]";
+        body += ",\"remote_input_actions\":[" + String(static_cast<uint8_t>(action_mapping.actions[0])) + "," + String(static_cast<uint8_t>(action_mapping.actions[1])) + "," + String(static_cast<uint8_t>(action_mapping.actions[2])) + "," + String(static_cast<uint8_t>(action_mapping.actions[3])) + "]";
+        body += ",\"illumination_fault_reporting\":" + String(bool_json(is_illumination_fault_reporting_enabled()));
+        body += ",\"motor_stall\":{\"supported\":" + String(bool_json(stall_supported));
+        body += ",\"enabled\":" + String(bool_json(stall.enabled));
+        body += ",\"current_a\":" + String(stall.current_a, 3);
+        body += ",\"duration_ms\":" + String(stall.duration_ms);
+        body += ",\"startup_blanking_ms\":" + String(stall.startup_blanking_ms) + "}";
+        body += ",\"power\":{\"idle_power_off_supported\":" + String(bool_json(is_idle_power_off_supported()));
+        body += ",\"idle_timeout_s\":" + String(power.idle_timeout_s);
+        body += ",\"two_stage_remote_sleep_supported\":" + String(bool_json(is_two_stage_remote_sleep_supported()));
+        body += ",\"two_stage_remote_sleep_enabled\":" + String(bool_json(power.two_stage_remote_sleep_enabled));
+        body += ",\"initial_stage_duration_s\":" + String(power.initial_stage_duration_s);
+        body += ",\"wake_evaluation_s\":" + String(power.wake_evaluation_s);
+        body += ",\"receiver_mode\":" + json_string(power.remote_radio.receiver_mode == RemoteSleepReceiverMode::WakeOnRadio ? "wor" : "continuous");
+        body += ",\"polling_interval_ms\":" + String(power.remote_radio.polling_interval_ms);
+        body += ",\"rx_time\":" + String(power.remote_radio.rx_time);
+        body += ",\"calibrate_every_fourth_wake\":" + String(bool_json(power.remote_radio.calibrate_every_fourth_wake));
+        body += ",\"initial_carrier_threshold_dbm\":" + String(static_cast<int>(power.remote_radio.initial_carrier_threshold_dbm));
+        body += ",\"long_term_carrier_threshold_dbm\":" + String(static_cast<int>(power.remote_radio.long_term_carrier_threshold_dbm)) + "}";
+        body += ",\"wifi\":{\"enabled\":true,\"ssid\":" + json_string(wifi.ssid) + ",\"password_exported\":false}}";
+
+        body += ",\n  \"calibration\":{\"battery_voltage\":{\"calibrated\":" + String(bool_json(battery_calibrated));
+        body += ",\"scale_a\":" + String(battery_a, 6) + ",\"offset_b\":" + String(battery_b, 6) + "}";
+#if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
+        body += ",\"motor_current\":{\"rh\":{\"scale\":" + String(RH_DRV8243_MOTOR.current_calibration_scale(), 6) + ",\"offset_a\":" + String(RH_DRV8243_MOTOR.current_calibration_offset_a(), 6) + "}";
+        body += ",\"lh\":{\"scale\":" + String(LH_DRV8243_MOTOR.current_calibration_scale(), 6) + ",\"offset_a\":" + String(LH_DRV8243_MOTOR.current_calibration_offset_a(), 6) + "}}";
+#else
+        body += ",\"motor_current\":{\"supported\":false}";
+#endif
+        auto append_timing_export = [&](const char* name, const PopUpTimingCalibration& timing) {
+            body += ",\"" + String(name) + "\":[";
+            bool first = true;
+            for (uint16_t dv = config::pop_up::timing_calibration::MIN_BATTERY_VOLTAGE_DV;
+                 dv <= config::pop_up::timing_calibration::MAX_BATTERY_VOLTAGE_DV; ++dv) {
+                const float voltage = static_cast<float>(dv) / 10.0f;
+                const uint16_t samples = timing.get_sample_count(voltage);
+                if (samples == 0) continue;
+                if (!first) body += ',';
+                first = false;
+                body += "{\"voltage_v\":" + String(voltage, 1) + ",\"sample_count\":" + String(samples);
+                body += ",\"down_time_ms\":" + String(timing.get_exact_down_time(voltage)) + "}";
+            }
+            body += ']';
+        };
+        append_timing_export("rh_timing", RH_POP_UP.timing_calibration);
+        append_timing_export("lh_timing", LH_POP_UP.timing_calibration);
+        body += "}";
+
+        body += ",\n  \"statistics\":{\"boot_count\":" + String(counters.boot_count);
+        body += ",\"total_runtime_s\":" + String(counters.total_run_time_s);
+        body += ",\"rh_pop_up_cycles\":" + String(counters.rh_pop_up_cycles);
+        body += ",\"lh_pop_up_cycles\":" + String(counters.lh_pop_up_cycles);
+        body += ",\"rh_pop_up_move_time_ms\":" + String(counters.rh_pop_up_move_time_ms);
+        body += ",\"lh_pop_up_move_time_ms\":" + String(counters.lh_pop_up_move_time_ms);
+        body += ",\"rh_pop_up_error_count\":" + String(counters.rh_pop_up_error_count);
+        body += ",\"lh_pop_up_error_count\":" + String(counters.lh_pop_up_error_count);
+        body += ",\"rh_button_presses\":" + String(counters.rh_button_presses);
+        body += ",\"lh_button_presses\":" + String(counters.lh_button_presses);
+        body += ",\"bh_button_presses\":" + String(counters.bh_button_presses);
+        body += ",\"toggle_button_presses\":" + String(counters.toggle_button_presses);
+        body += ",\"remote_input_presses\":[" + String(counters.remote_input_1_presses) + "," + String(counters.remote_input_2_presses) + "," + String(counters.remote_input_3_presses) + "," + String(counters.remote_input_4_presses) + "]}";
+
+        const uint8_t error_count = error_log_manager.get_error_count();
+        body += ",\n  \"errors\":{\"count\":" + String(error_count);
+        body += ",\"new_since_boot\":" + String(bool_json(has_error_reported_since_boot())) + ",\"entries\":[";
+        bool first_error = true;
+        for (uint8_t i = 0; i < error_count; ++i) {
+            ErrorLog entry{};
+            if (!error_log_manager.get_error_newest_first(i, entry)) continue;
+            if (!first_error) body += ',';
+            first_error = false;
+            body += "{\"name\":" + json_string(error_code_to_string(entry.error_code));
+            body += ",\"code\":" + String(static_cast<uint8_t>(entry.error_code));
+            body += ",\"timestamp_ms\":" + String(entry.timestamp_ms);
+            body += ",\"boot_count\":" + String(entry.boot_count);
+            body += ",\"battery_mv\":" + String(entry.battery_voltage_mv);
+            body += ",\"temperature_decic\":" + String(entry.temperature_decic) + "}";
+        }
+        body += "]}";
+
+        body += ",\n  \"current_state\":{\"snapshot_age_ms\":" + String(millis() - s_last_snapshot_ms);
+        body += ",\"bench_mode\":" + String(bool_json(snapshot.bench_mode));
+        body += ",\"shipment_finalization_mode\":" + String(bool_json(is_shipment_finalization_mode()));
+        body += ",\"light_switch\":" + json_string(light_switch_name(snapshot.light_switch));
+        body += ",\"rh_pop_up_state\":" + json_string(pop_up_state_name(snapshot.rh_state));
+        body += ",\"lh_pop_up_state\":" + json_string(pop_up_state_name(snapshot.lh_state));
+        body += ",\"battery_raw_voltage_v\":" + String(snapshot.battery_raw_voltage_v, 6);
+        body += ",\"battery_voltage_v\":" + String(snapshot.battery_voltage_v, 3);
+        body += ",\"hotspot_temperature\":" + json_string(snapshot.hotspot_temperature);
+        body += ",\"ambient_temperature\":" + json_string(snapshot.ambient_temperature);
+        body += ",\"local_expander_connected\":" + String(bool_json(snapshot.local_expander_connected));
+        body += ",\"fault_expander_connected\":" + String(bool_json(snapshot.fault_expander_connected));
+        body += ",\"rh_motor_fault\":" + String(bool_json(snapshot.rh_motor_fault));
+        body += ",\"lh_motor_fault\":" + String(bool_json(snapshot.lh_motor_fault));
+        body += ",\"rh_sense_fault\":" + String(bool_json(snapshot.rh_sense_fault));
+        body += ",\"lh_sense_fault\":" + String(bool_json(snapshot.lh_sense_fault));
+        body += ",\"illumination_fault\":" + String(bool_json(snapshot.illumination_fault));
+        body += ",\"rh_motion_locked_out\":" + String(bool_json(snapshot.rh_motion_locked_out));
+        body += ",\"lh_motion_locked_out\":" + String(bool_json(snapshot.lh_motion_locked_out)) + "}";
+
+        body += ",\n  \"diagnostics\":{\"active\":" + String(bool_json(diagnostics_active()));
+        body += ",\"mode\":" + json_string(diagnostic_mode_name(diagnostics_mode()));
+        body += ",\"deep_sleep_wake_count\":" + String(get_deep_sleep_wake_count());
+        body += ",\"idle_time_remaining_s\":" + String(get_idle_time_remaining_seconds());
+        body += ",\"wifi_running\":" + String(bool_json(wifi.running));
+        body += ",\"wifi_requested_on\":" + String(bool_json(wifi.requested_on));
+        body += ",\"wifi_connected_clients\":" + String(wifi.connected_clients) + "}";
+
+        body += ",\n  \"remote_module\":{\"supported\":" + String(bool_json(is_remote_module_supported()));
+        body += ",\"installed\":" + String(bool_json(is_remote_module_installed()));
+        body += ",\"io_connected\":" + String(bool_json(snapshot.remote_module_io_connected));
+        body += ",\"radio_connected\":" + String(bool_json(snapshot.remote_module_radio_connected));
+        body += ",\"radio_part_number\":" + String(get_remote_module_radio_part_number());
+        body += ",\"radio_version\":" + String(get_remote_module_radio_version());
+        body += ",\"paired\":" + String(bool_json(has_paired_remote()));
+        body += ",\"paired_remote_id\":" + String(get_paired_remote_id());
+        body += ",\"paired_remote_frame_count\":" + String(get_paired_remote_frame_count());
+        body += ",\"last_frame_processing_us\":" + String(get_remote_module_last_frame_processing_us());
+        body += ",\"max_frame_processing_us\":" + String(get_remote_module_max_frame_processing_us());
+        body += ",\"average_frame_processing_us\":" + String(get_remote_module_average_frame_processing_us()) + "}";
+        body += "\n}\n";
+
+        const String filename_id = filename_component(manufacturing.board_serial && manufacturing.board_serial[0]
+            ? manufacturing.board_serial : wifi.unique_id);
+        const String date = generated_at.length() >= 10 ? generated_at.substring(0, 10) : String("undated");
+        const String filename = "popup-controller-" + filename_id + "-" + date + ".json";
+        const String formatted_body = pretty_json(body);
+        s_http.sendHeader("Cache-Control", "no-store");
+        s_http.sendHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
+        s_http.send(200, "application/json; charset=utf-8", formatted_body);
     }
 
     void clear_errors()
@@ -994,6 +1287,7 @@ namespace
         s_http.on("/api/statistics", HTTP_GET, send_statistics);
         s_http.on("/api/manufacturing", HTTP_GET, send_manufacturing);
         s_http.on("/api/errors", HTTP_GET, send_errors);
+        s_http.on("/api/export", HTTP_GET, send_data_export);
         s_http.on("/api/errors/clear", HTTP_POST, clear_errors);
         s_http.on("/api/factory-reset", HTTP_POST, request_factory_reset);
         s_http.on("/api/diagnostics", HTTP_GET, send_diagnostics);

@@ -116,7 +116,26 @@ const char APP_JS[] = R"JS((function () {
     return panel("Production identity", '<div class="data-list">' + row("Status", data.locked ? "Provisioned and locked" : "Not provisioned") +
       row("Manufacture date", data.manufacture_date) + row("Product serial", data.serial_number) + row("Board serial", data.board_serial) +
       row("Board revision", data.board_revision) + row("Intended car", data.car_model) + row("Initial firmware", data.initial_firmware) +
-      row("Compiled board", data.compiled_board) + row("Wi-Fi unique ID", data.unique_id) + '</div>');
+      row("Compiled board", data.compiled_board) + row("Wi-Fi unique ID", data.unique_id) + '</div>') + renderDataExport();
+  }
+
+  function renderDataExport() {
+    return panel("Controller data export", '<button class="button primary" type="button" data-export-controller>Download JSON export</button>');
+  }
+
+  function bindDataExport() {
+    document.querySelectorAll("[data-export-controller]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        button.disabled = true;
+        var link = document.createElement("a");
+        link.href = "/api/export?generated_at=" + encodeURIComponent(new Date().toISOString());
+        link.hidden = true;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(function () { button.disabled = false; }, 1000);
+      });
+    });
   }
 
   function renderErrors(data) {
@@ -863,7 +882,7 @@ const char APP_JS[] = R"JS((function () {
     var identity = panel("Board information", '<div class="data-list">' + row("Board serial", data.board_serial || "Not recorded") +
       row("Current runtime", duration(data.session_runtime_s)) + row("Total runtime", duration(data.total_runtime_s)) +
       row("Board age", boardAge(data.manufacture_date)) + '</div>' + remoteSetting);
-    return summary + identity + panel("Health checks", '<div class="health-list">' + checks + '</div>', "Updated every 3 seconds");
+    return summary + identity + panel("Health checks", '<div class="health-list">' + checks + '</div>', "Updated every 3 seconds") + renderDataExport();
   }
 
   function bindDiagnostics() {
@@ -913,9 +932,9 @@ const char APP_JS[] = R"JS((function () {
     request(paths[page]).then(function (data) {
       if (notice) notice.hidden = true;
       if (page === "statistics") content.innerHTML = renderStatistics(data);
-      if (page === "manufacturing") content.innerHTML = renderManufacturing(data);
+      if (page === "manufacturing") { content.innerHTML = renderManufacturing(data); bindDataExport(); }
       if (page === "errors") { content.innerHTML = renderErrors(data); bindErrorActions(); }
-      if (page === "diagnostics") { content.innerHTML = renderDiagnostics(data); bindDiagnostics(); }
+      if (page === "diagnostics") { content.innerHTML = renderDiagnostics(data); bindDiagnostics(); bindDataExport(); }
       if (page === "firmware") content.innerHTML = panel("Current firmware", '<div class="data-list">' + row("Version", data.firmware) + '<div class="data-row"><span>Build</span><output class="no-wrap">' + escapeHtml(data.build_timestamp) + '</output></div>' + row("Target board", data.board_id) + '</div>') + panel("Upload firmware", '<div class="empty">Web upload is not enabled yet.</div>');
     }).catch(showError);
   }
