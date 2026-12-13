@@ -23,6 +23,7 @@ namespace {
         bool battery_calibrated = false;
         float battery_a = 1.0f;
         float battery_b = 0.0f;
+        StatisticsCounters statistics{};
 #if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
         bool rh_current_scale_stored = false;
         bool rh_current_offset_stored = false;
@@ -69,6 +70,7 @@ namespace {
         preserved.battery_calibrated = get_battery_voltage_calibration(
             preserved.battery_a,
             preserved.battery_b);
+        preserved.statistics = statistics_manager.counters();
 
 #if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
         Preferences motor_calibration;
@@ -164,7 +166,8 @@ namespace {
             motor_calibration.end();
         }
 #endif
-        return wifi_ok && manufacturing_ok && calibration_ok;
+        const bool statistics_ok = statistics_manager.restore_after_nvs_erase(preserved.statistics);
+        return wifi_ok && manufacturing_ok && calibration_ok && statistics_ok;
     }
 }
 
@@ -173,7 +176,7 @@ bool factory_reset_controller()
     PreservedIdentity preserved;
     if (!capture_identity(preserved)) return false;
 
-    LOG("Factory reset: erasing controller settings while preserving identity and electrical calibration.");
+    LOG("Factory reset: erasing controller settings while preserving identity, electrical calibration, and statistics.");
     const esp_err_t deinit_result = nvs_flash_deinit();
     if (deinit_result != ESP_OK && deinit_result != ESP_ERR_NVS_NOT_INITIALIZED) {
         LOG("Factory reset failed: NVS deinit returned %ld.", static_cast<long>(deinit_result));

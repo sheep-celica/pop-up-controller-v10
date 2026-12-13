@@ -14,7 +14,7 @@ Current base release: `v2.5.0`.
 - Removed stale demo and version suffixes from the active portal source, symbols, CSS classes, and asset routes.
 - Replaced completed Wi-Fi and multi-board planning documents with current architecture, behavior, build, and product documentation.
 
-- Added identity-preserving factory reset from the Configuration danger zone and a 10-second light-switch-OFF debug-button hold; reset clears pop-up timing calibration, configuration, runtime history, errors, pairing, and Wi-Fi password while retaining battery and motor-current calibration, manufacturing data, and Wi-Fi ID.
+- Added identity-preserving factory reset from the Configuration danger zone and a 10-second light-switch-OFF debug-button hold; reset clears pop-up timing calibration, configuration, errors, pairing, and Wi-Fi password while retaining lifetime statistics, battery and motor-current calibration, manufacturing data, and Wi-Fi ID.
 - Moved the RH/LH pop-up time-to-go-down calibration tables and plot from advanced pop-up settings to the Calibration page.
 - Clarified the Wi-Fi disable warning and removed redundant identity-management text from the Wi-Fi settings page.
 - Renamed the portal's Inputs and remote page to Remote inputs, added a raw remote-signal indicator, and limited button highlighting to frames from the paired remote.

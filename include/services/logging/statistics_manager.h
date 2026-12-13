@@ -52,6 +52,9 @@ public:
     void update_runtime();
 
     bool clear_all_statistics();
+    // Reopens the statistics namespace and restores a snapshot after a full
+    // NVS erase. Intended for maintenance flows that preserve lifetime data.
+    bool restore_after_nvs_erase(const StatisticsCounters& counters);
     void flush_deferred_counters();
     void print_statistics() const;
 

@@ -191,6 +191,42 @@ bool StatisticsManager::clear_all_statistics()
     return true;
 }
 
+bool StatisticsManager::restore_after_nvs_erase(const StatisticsCounters& counters)
+{
+    preferences_.end();
+    if (!preferences_.begin(config::utilities::STATISTICAL_LOG_NAMESPACE, false)) {
+        initialized_ = false;
+        return false;
+    }
+
+    bool saved = true;
+    saved = preferences_.putUInt(KEY_BOOT, counters.boot_count) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_RUN_S, counters.total_run_time_s) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_RH_CYC, counters.rh_pop_up_cycles) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_LH_CYC, counters.lh_pop_up_cycles) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_RH_MVM, counters.rh_pop_up_move_time_ms) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_LH_MVM, counters.lh_pop_up_move_time_ms) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_RH_ERR, counters.rh_pop_up_error_count) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_LH_ERR, counters.lh_pop_up_error_count) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_RH_BTN, counters.rh_button_presses) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_LH_BTN, counters.lh_button_presses) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_BH_BTN, counters.bh_button_presses) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_TG_BTN, counters.toggle_button_presses) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_R1_BTN, counters.remote_input_1_presses) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_R2_BTN, counters.remote_input_2_presses) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_R3_BTN, counters.remote_input_3_presses) == sizeof(uint32_t) && saved;
+    saved = preferences_.putUInt(KEY_R4_BTN, counters.remote_input_4_presses) == sizeof(uint32_t) && saved;
+
+    counters_ = counters;
+    deferred_dirty_ = false;
+    runtime_dirty_ = false;
+    runtime_unsaved_seconds_ = 0;
+    runtime_remainder_ms_ = 0;
+    runtime_last_ms_ = millis();
+    initialized_ = saved;
+    return saved;
+}
+
 void StatisticsManager::flush_deferred_counters()
 {
     save_deferred_counters();
