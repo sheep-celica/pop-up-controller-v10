@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- Added automatic five-second health checks and recovery for the Revision F CC1101 remote module and its PCA9536 I/O expander, including explicit SPI peripheral reattachment during CC1101 recovery, per-attempt recovery logs, verified restoration of the saved PCA9536 output state, bounded disconnected-device polling, an error-LED suspension flash, and a three-flash remote status indication after recovery.
+
 - Replaced the removed Revision F LED-brightness and RH offset potentiometers with persistent web adjustments, and added independent RH/LH sleepy-eye alignment controls from less open to more open.
 
 - Added a verified shipment factory baseline in a dedicated NVS partition; factory reset now restores shipment-time Wi-Fi credentials, paired remote, manufacturing identity, and electrical calibration instead of preserving later customer changes, while continuing to preserve lifetime statistics.

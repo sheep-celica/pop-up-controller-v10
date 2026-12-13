@@ -8,6 +8,7 @@
 #include <driver/gpio.h>
 
 #include "config.h"
+#include "services/io/leds.h"
 #include "services/logging/logging.h"
 
 #ifndef POPUP_CONTROLLER_BOARD_USES_EXTERNAL_REMOTE_MODULE
@@ -103,6 +104,7 @@ namespace {
 
     bool s_io_connected = false;
     bool s_radio_connected = false;
+    bool s_remote_module_selected = false;
     uint8_t s_io_output_latch = 0;
     uint8_t s_radio_part_number = 0xFF;
     uint8_t s_radio_version = 0xFF;
@@ -139,6 +141,14 @@ namespace {
     uint32_t s_status_frame_led_deadline_ms = 0;
     bool s_frame_indication_has_run = false;
     uint32_t s_last_frame_indication_ms = 0;
+    uint32_t s_next_health_check_ms = 0;
+    bool s_restored_status_flash_active = false;
+    bool s_restored_status_led_on = false;
+    uint8_t s_restored_status_transitions_remaining = 0;
+    uint32_t s_restored_status_changed_ms = 0;
+    uint32_t s_radio_recovery_attempt = 0;
+
+    bool initialize_cc1101();
 
     uint8_t bit_for_pin(uint8_t pin) { return static_cast<uint8_t>(1u << pin); }
 
@@ -164,10 +174,43 @@ namespace {
         return true;
     }
 
+    void indicate_runtime_suspension(const char* device)
+    {
+        LOG("Remote-module %s communication lost; suspending device until recovery.", device);
+        blink_led(LedId::ERROR_LED, 1, config::pins::remote_module::SUSPEND_ERROR_FLASH_HZ);
+    }
+
+    void suspend_pca9536()
+    {
+        if (!s_io_connected) return;
+        s_io_connected = false;
+        s_restored_status_flash_active = false;
+        if (s_pair_led_mode == PairLedMode::Pairing) {
+            s_pair_led_mode = PairLedMode::Off;
+            s_pairing_result = RemotePairingResult::Idle;
+            LOG("EV1527 pairing cancelled because the PCA9536 became unavailable.");
+        }
+        indicate_runtime_suspension("PCA9536");
+    }
+
+    void suspend_cc1101()
+    {
+        if (!s_radio_connected) return;
+        s_remote_receiver.disableReceive();
+        s_radio_connected = false;
+        s_radio_recovery_attempt = 0;
+        s_pending_physical_button = 0;
+        if (s_pair_led_mode == PairLedMode::Pairing) {
+            s_pair_led_mode = PairLedMode::Off;
+            s_pairing_result = RemotePairingResult::Idle;
+            LOG("EV1527 pairing cancelled because the CC1101 became unavailable.");
+        }
+        indicate_runtime_suspension("CC1101");
+    }
+
     bool initialize_pca9536()
     {
         // Load inactive LED levels before enabling P1-P3 as outputs, avoiding a flash.
-        s_io_output_latch = 0x00;
         if (!write_pca9536_register(kPca9536OutputRegister, s_io_output_latch) ||
             !write_pca9536_register(kPca9536PolarityRegister, 0x00) ||
             !write_pca9536_register(kPca9536ConfigurationRegister, 0x01)) {
@@ -178,7 +221,7 @@ namespace {
         uint8_t configuration = 0xFF;
         return read_pca9536_register(kPca9536OutputRegister, output) &&
                read_pca9536_register(kPca9536ConfigurationRegister, configuration) &&
-               (output & 0x0F) == 0x00 &&
+               (output & 0x0F) == (s_io_output_latch & 0x0F) &&
                (configuration & 0x0F) == 0x01;
     }
 
@@ -192,8 +235,7 @@ namespace {
             s_io_output_latch &= static_cast<uint8_t>(~mask);
         }
         if (write_pca9536_register(kPca9536OutputRegister, s_io_output_latch)) return true;
-        s_io_connected = false;
-        s_radio_connected = false;
+        suspend_pca9536();
         return false;
     }
 
@@ -212,6 +254,14 @@ namespace {
 
     bool reset_cc1101()
     {
+        // The manual-reset sequence temporarily owns SCLK and MOSI as GPIOs.
+        // SPIClass::begin() is a no-op while the bus is already active, so end
+        // it first to guarantee begin() reattaches the peripheral after a
+        // runtime disconnect. A cold boot did this implicitly; recovery must
+        // do it explicitly.
+        s_remote_receiver.disableReceive();
+        SPI.end();
+
         // Establish the levels required by the CC1101 manual-reset sequence before
         // handing SCLK and MOSI to the ESP32 SPI peripheral.
         pinMode(config::pins::remote_module::CC1101_CS, OUTPUT);
@@ -378,6 +428,109 @@ namespace {
         return true;
     }
 
+    bool cc1101_receiver_configuration_is_valid()
+    {
+        uint8_t part_number = 0xFF;
+        uint8_t version = 0xFF;
+        uint8_t iocfg1 = 0xFF;
+        uint8_t pktctrl0 = 0xFF;
+        uint8_t freq2 = 0xFF;
+        uint8_t mdmcfg4 = 0xFF;
+
+        s_remote_receiver.disableReceive();
+        const bool valid =
+            read_cc1101_status_register(kCc1101PartNumberRegister, part_number) &&
+            read_cc1101_status_register(kCc1101VersionRegister, version) &&
+            read_cc1101_config_register(kCc1101Iocfg1Register, iocfg1) &&
+            read_cc1101_config_register(kCc1101Pktctrl0Register, pktctrl0) &&
+            read_cc1101_config_register(kCc1101Freq2Register, freq2) &&
+            read_cc1101_config_register(kCc1101Mdmcfg4Register, mdmcfg4) &&
+            part_number == config::pins::remote_module::CC1101_EXPECTED_PART_NUMBER &&
+            version != 0x00 && version != 0xFF &&
+            iocfg1 == kCc1101SerialDataAsync &&
+            pktctrl0 == 0x32 && freq2 == 0x10 && mdmcfg4 == 0x87;
+        pinMode(config::pins::remote_module::CC1101_MISO, INPUT);
+        s_remote_receiver.enableReceive(
+            static_cast<int>(config::pins::remote_module::CC1101_MISO));
+        return valid;
+    }
+
+    void start_restored_status_flash(uint32_t now_ms)
+    {
+        if (!s_io_connected) return;
+        s_restored_status_flash_active = true;
+        s_restored_status_led_on = false;
+        s_restored_status_transitions_remaining =
+            static_cast<uint8_t>(config::pins::remote_module::RESTORED_STATUS_FLASH_COUNT * 2u);
+        s_restored_status_changed_ms = now_ms;
+        (void)set_remote_module_status_led(false);
+    }
+
+    void update_restored_status_flash(uint32_t now_ms)
+    {
+        if (!s_restored_status_flash_active || !s_io_connected) return;
+        if (static_cast<uint32_t>(now_ms - s_restored_status_changed_ms) <
+            config::pins::remote_module::RESTORED_STATUS_FLASH_INTERVAL_MS) return;
+
+        s_restored_status_changed_ms = now_ms;
+        s_restored_status_led_on = !s_restored_status_led_on;
+        if (!set_remote_module_status_led(s_restored_status_led_on)) return;
+        if (s_restored_status_transitions_remaining > 0) {
+            --s_restored_status_transitions_remaining;
+        }
+        if (s_restored_status_transitions_remaining == 0) {
+            s_restored_status_flash_active = false;
+            (void)set_remote_module_status_led(s_radio_connected);
+        }
+    }
+
+    void update_remote_module_health(uint32_t now_ms)
+    {
+        if (!s_remote_module_selected ||
+            static_cast<int32_t>(now_ms - s_next_health_check_ms) < 0) return;
+        s_next_health_check_ms = now_ms + config::pins::remote_module::HEALTH_CHECK_INTERVAL_MS;
+
+        bool recovered = false;
+        if (s_io_connected) {
+            uint8_t configuration = 0xFF;
+            if (!read_pca9536_register(kPca9536ConfigurationRegister, configuration) ||
+                (configuration & 0x0F) != 0x01) {
+                suspend_pca9536();
+            }
+        } else if (initialize_pca9536()) {
+            s_io_connected = true;
+            recovered = true;
+            LOG("Remote-module PCA9536 recovered and reconfigured.");
+        }
+
+        if (s_radio_connected && s_pair_led_mode != PairLedMode::Pairing) {
+            if (!cc1101_receiver_configuration_is_valid()) {
+                suspend_cc1101();
+            }
+        }
+        if (!s_radio_connected) {
+            if (s_radio_recovery_attempt < UINT32_MAX) ++s_radio_recovery_attempt;
+            LOG("Remote-module CC1101 recovery attempt %lu started.",
+                static_cast<unsigned long>(s_radio_recovery_attempt));
+            s_radio_connected = initialize_cc1101();
+            if (s_radio_connected) s_radio_connected = configure_cc1101_ev1527_receiver();
+            if (s_radio_connected) {
+                recovered = true;
+                LOG("Remote-module CC1101 recovered on attempt %lu and receiver configuration restored.",
+                    static_cast<unsigned long>(s_radio_recovery_attempt));
+            } else {
+                LOG("Remote-module CC1101 recovery attempt %lu failed: PARTNUM=0x%02X VERSION=0x%02X MISO=%s; retrying in %lu ms.",
+                    static_cast<unsigned long>(s_radio_recovery_attempt),
+                    static_cast<unsigned>(s_radio_part_number),
+                    static_cast<unsigned>(s_radio_version),
+                    digitalRead(config::pins::remote_module::CC1101_MISO) == LOW ? "LOW" : "HIGH",
+                    static_cast<unsigned long>(config::pins::remote_module::HEALTH_CHECK_INTERVAL_MS));
+            }
+        }
+
+        if (recovered) start_restored_status_flash(now_ms);
+    }
+
     bool is_valid_ev1527_frame(uint32_t value, unsigned int bit_length)
     {
         if (bit_length != 24 || value == 0) return false;
@@ -508,6 +661,8 @@ namespace {
 
     bool initialize_cc1101()
     {
+        s_radio_part_number = 0xFF;
+        s_radio_version = 0xFF;
         if (!reset_cc1101()) return false;
         if (!read_cc1101_status_register(kCc1101PartNumberRegister, s_radio_part_number) ||
             !read_cc1101_status_register(kCc1101VersionRegister, s_radio_version)) {
@@ -527,11 +682,14 @@ void setup_remote_module()
     gpio_deep_sleep_hold_dis();
     (void)gpio_hold_dis(config::pins::remote_module::CC1101_CS);
 
+    s_io_output_latch = 0x00;
     s_io_connected = initialize_pca9536();
     s_radio_connected = initialize_cc1101();
     if (s_radio_connected) {
         s_radio_connected = configure_cc1101_ev1527_receiver();
     }
+    s_remote_module_selected = s_io_connected && s_radio_connected;
+    s_next_health_check_ms = millis() + config::pins::remote_module::HEALTH_CHECK_INTERVAL_MS;
     s_preferences_ready = s_remote_preferences.begin(config::persistence::REMOTE_RADIO_NAMESPACE, false);
     if (s_preferences_ready) {
         s_paired_remote_id =
@@ -570,21 +728,26 @@ void disable_remote_module()
     }
     s_io_connected = false;
     s_radio_connected = false;
+    s_remote_module_selected = false;
+    s_restored_status_flash_active = false;
     s_pending_physical_button = 0;
 }
 
 void update_remote_module()
 {
-    if (!is_remote_module_connected()) return;
     const uint32_t now_ms = millis();
-    update_pair_button(now_ms);
+    update_remote_module_health(now_ms);
+    update_restored_status_flash(now_ms);
+    if (!s_remote_module_selected) return;
 
-    if (s_pair_led_mode == PairLedMode::Pairing &&
+    if (s_io_connected) update_pair_button(now_ms);
+
+    if (s_io_connected && s_pair_led_mode == PairLedMode::Pairing &&
         static_cast<int32_t>(now_ms - s_pairing_deadline_ms) >= 0) {
         finish_pairing_failure();
     }
 
-    if (s_remote_receiver.available()) {
+    if (s_radio_connected && s_remote_receiver.available()) {
         const uint32_t processing_started_us = micros();
         const uint32_t value = s_remote_receiver.getReceivedValue();
         const unsigned int bit_length = s_remote_receiver.getReceivedBitlength();
@@ -644,8 +807,10 @@ void update_remote_module()
         s_total_frame_processing_us += s_last_frame_processing_us;
         if (s_timed_frame_count < UINT32_MAX) ++s_timed_frame_count;
     }
-    update_pair_led(now_ms);
-    update_received_frame_leds(now_ms);
+    if (s_io_connected) {
+        update_pair_led(now_ms);
+        if (!s_restored_status_flash_active) update_received_frame_leds(now_ms);
+    }
 }
 
 bool is_remote_module_supported() { return true; }
@@ -659,7 +824,10 @@ bool read_remote_module_pair_button()
 {
     if (!s_io_connected) return false;
     uint8_t inputs = 0xFF;
-    if (!read_pca9536_register(kPca9536InputRegister, inputs)) return false;
+    if (!read_pca9536_register(kPca9536InputRegister, inputs)) {
+        suspend_pca9536();
+        return false;
+    }
     const bool high = (inputs & bit_for_pin(config::pins::remote_module::PAIR_BUTTON_PIN)) != 0;
     return config::pins::remote_module::PAIR_BUTTON_ACTIVE_LOW ? !high : high;
 }

@@ -21,6 +21,8 @@ In bench mode, the controller can still detect the external expander for diagnos
 
 If a previously detected expander disconnects at runtime, the firmware logs `REMOTE_EXPANDER_DISCONNECTED`, disables remote inputs, and keeps them disabled until the controller is power-cycled.
 
+On Revision F ESP32-S3, the PCA9536 and CC1101 remote module is selected only at boot. If either device subsequently loses contact, firmware suspends that device, briefly flashes the controller ERROR LED, and retries recovery every five seconds without switching to the legacy receiver. A recovered PCA9536 is reconfigured, and a recovered or incorrectly configured CC1101 is reset and returned to receive mode. After recovery, the normally-on remote-module STATUS LED flashes three times. While the PCA9536 is suspended, its pair button and LEDs are unavailable, but an independently healthy CC1101 can continue receiving the paired keyfob.
+
 ## Serial Commands Or App Requests Do Not Respond
 
 Serial commands are only processed while the pop-ups are idle.

@@ -21,6 +21,8 @@ boot. A connected PCA9536 and CC1101 pair takes priority; when present, the
 legacy PCF8574 remote-input expander is not initialized or polled. If the new
 module is unavailable, firmware falls back to the legacy expander.
 
+Once the new module has been selected, firmware checks its PCA9536 and CC1101 every five seconds. A failed device is suspended to keep missing-device timeouts out of the normal loop, then probed and reconfigured at the health-check interval until it recovers. Receiver selection remains fixed until restart.
+
 Revision F ESP32-S3 can use two-stage remote Wake-on-Radio sleep. The initial stage uses an approximately -60 dBm carrier threshold for better wake range and retains an RTC-backed deadline across unqualified wakes. After the configured interval, firmware changes to the approximately -54 dBm long-term profile to suppress interference. A wake with no held physical input remains awake for a configurable evaluation interval so a continued paired EV1527 transmission can qualify it. The feature, initial-stage duration, and evaluation duration are configured in the Revision F ESP32-S3 board header.
 
 ## Current Documentation Scope
