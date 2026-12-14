@@ -4,7 +4,7 @@ Firmware and reference source for the Pop-up Controller V10 board.
 
 This controller is designed for 5th generation Toyota Celica T18 models as a direct replacement for the factory Light Retractor Relay. The hardware and firmware should also be usable on other pop-up headlight cars with a custom wiring adapter, but no other cars are officially supported yet.
 
-<img width="1849" height="1394" alt="image" src="https://github.com/user-attachments/assets/5a8a2ac8-be0d-4c60-9519-6abe5be3880c" />
+<img width="1135" height="965" alt="image" src="https://github.com/user-attachments/assets/925224f6-b446-4e65-b00a-84bbccb6659c" />
 
 
 ## Compatibility
