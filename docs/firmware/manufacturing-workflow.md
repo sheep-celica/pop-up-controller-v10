@@ -29,7 +29,7 @@ It clears:
 - RH/LH pop-up timing calibration tables (both RAM copies and stored NVS data)
 - latched runtime motor faults and the error LED
 
-On Wi-Fi boards, finalization preserves an existing valid Wi-Fi password. If no valid password has been provisioned, the controller generates and verifies a unique 12-character password before cleanup and includes it in the factory baseline. The Calibration page exposes **Finalize for shipment** while manufacturing access is active. After the cleanup succeeds, the browser automatically downloads a timestamped JSON export of the cleaned state.
+On Wi-Fi boards, finalization preserves an existing valid Wi-Fi password. If no valid password has been provisioned, the controller generates and verifies a unique 8-character password before cleanup and includes it in the factory baseline. The Calibration page exposes **Finalize for shipment** while manufacturing access is active. After the cleanup succeeds, the browser automatically downloads a timestamped JSON export of the cleaned state.
 
 That shipment-mode export includes the access-point password, including an automatically generated password, so manufacturing can generate a replacement connection label. Ordinary controller exports omit both the live and factory-baseline password and report `password_exported: false`. Shipment exports contain credentials and must be stored as secrets.
 

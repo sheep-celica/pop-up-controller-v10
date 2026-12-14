@@ -20,7 +20,7 @@ namespace config
         constexpr uint32_t MANUFACTURING_ACCESS_MAX_AGE_S = 31536000;
         constexpr size_t PASSWORD_MIN_LENGTH = 8;
         constexpr size_t PASSWORD_MAX_LENGTH = 63;
-        constexpr size_t GENERATED_PASSWORD_LENGTH = 12;
+        constexpr size_t GENERATED_PASSWORD_LENGTH = PASSWORD_MIN_LENGTH;
         constexpr char GENERATED_PASSWORD_ALPHABET[] =
             "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
         constexpr size_t UNIQUE_ID_HEX_LENGTH = 8;
