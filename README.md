@@ -45,8 +45,7 @@ Here is a list of relay part numbers that I found + compability evaluation
 
 ## Hardware Overview
 
-At a high level, the controller is built around an ESP32 module and supporting parts that handle motor control, sensing, I/O expansion
-power protection, and diagnostics.  
+At a high level, the controller is built around an ESP32 module and supporting parts that handle motor control, sensing, I/O expansion, power protection, and diagnostics.  
 Exact components and capabilities vary by board revision.  
 
 Some notable hardware in the current design:
@@ -59,7 +58,6 @@ Some notable hardware in the current design:
 - LM2903BQDRQ1 comparator for position sensing of both pop-ups
 - SM8S20CA as the main TVS protection diode
 - LM74700QDBVRQ1 ideal diode controller
-- 
 
 ## Wi-Fi Portal
 
