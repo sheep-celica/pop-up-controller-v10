@@ -83,6 +83,14 @@ void cancel_portal_motor_calibration_queue()
 void process_portal_commands()
 {
     if (!s_queue) return;
+    // Let the HTTP response leave before restarting, without blocking the main loop.
+    static bool reboot_pending = false;
+    static uint32_t reboot_requested_ms = 0;
+    if (reboot_pending && millis() - reboot_requested_ms >= config::utilities::PORTAL_REBOOT_DELAY_MS)
+    {
+        reboot_pending = false;
+        reboot_controller();
+    }
     PortalCommand command{};
     while (xQueueReceive(s_queue, &command, 0) == pdTRUE)
     {
@@ -213,6 +221,10 @@ void process_portal_commands()
                     set_led_state(LedId::ERROR_LED, false);
                 }
                 break;
+            case PortalCommandType::REBOOT:
+                if (!reboot_pending) reboot_requested_ms = millis();
+                reboot_pending = true;
+                continue;
             case PortalCommandType::FACTORY_RESET:
                 saved = factory_reset_controller();
                 break;

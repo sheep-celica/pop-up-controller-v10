@@ -1011,6 +1011,23 @@ namespace
         s_http.send(202, "application/json", "{\"accepted\":true}");
     }
 
+    void request_reboot()
+    {
+        if (firmware_update_session_active())
+        {
+            s_http.send(409, "text/plain", "Firmware update in progress.");
+            return;
+        }
+        PortalCommand command{};
+        command.type = PortalCommandType::REBOOT;
+        if (!enqueue_portal_command(command))
+        {
+            s_http.send(503, "text/plain", "Controller command queue is busy.");
+            return;
+        }
+        s_http.send(202, "text/plain", "Reboot requested.");
+    }
+
     void request_factory_reset()
     {
         if (s_http.arg("confirmation") != "RESET")
@@ -1460,9 +1477,7 @@ namespace
             command.values32[1] = static_cast<uint32_t>(s_http.arg("remote_initial_duration_s").toInt());
             command.values32[2] = static_cast<uint32_t>(s_http.arg("remote_wake_evaluation_s").toInt());
             command.values32[3] = static_cast<uint32_t>(s_http.arg("remote_poll_interval_ms").toInt());
-            command.values8[0] = s_http.arg("remote_receiver_mode") == "wor"
-                ? static_cast<uint8_t>(RemoteSleepReceiverMode::WakeOnRadio)
-                : static_cast<uint8_t>(RemoteSleepReceiverMode::Continuous);
+            command.values8[0] = static_cast<uint8_t>(RemoteSleepReceiverMode::WakeOnRadio);
             command.values8[1] = static_cast<uint8_t>(s_http.arg("remote_rx_time").toInt());
             command.values8[2] = s_http.arg("remote_calibration") == "every_fourth" ? 1u : 0u;
             command.values8[3] = arg_bool("two_stage_remote_sleep") ? 1u : 0u;
@@ -1709,6 +1724,7 @@ namespace
         s_http.on("/api/errors", HTTP_GET, send_errors);
         s_http.on("/api/export", HTTP_GET, send_data_export);
         s_http.on("/api/errors/clear", HTTP_POST, clear_errors);
+        s_http.on("/api/reboot", HTTP_POST, request_reboot);
         s_http.on("/api/factory-reset", HTTP_POST, request_factory_reset);
         s_http.on("/api/shipment-finalization", HTTP_GET, send_shipment_finalization_status);
         s_http.on("/api/shipment-finalization", HTTP_POST, request_shipment_finalization);

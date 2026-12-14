@@ -352,25 +352,21 @@ const char APP_JS[] = R"JS((function () {
     var days = Math.floor(total / 86400);
     var hours = Math.floor((total % 86400) / 3600);
     var seconds = total % 3600;
-    var mode = data.remote_sleep_mode || "wor";
     var dutyOptions = ["12.50%", "6.25%", "3.125%", "1.563%", "0.781%", "0.391%", "0.195%"].map(function (label, index) {
       return '<option value="' + index + '"' + (Number(data.remote_sleep_rx_time) === index ? ' selected' : '') + '>' + label + '</option>';
     }).join("");
     var remote = data.remote_sleep_supported ?
       '<section class="panel remote-sleep-panel" aria-labelledby="remote-sleep-title"><header class="power-section-head"><h2 id="remote-sleep-title">Remote sleep mode</h2></header>' +
-      '<div class="power-block remote-choices"><div class="choices" role="radiogroup" aria-labelledby="remote-sleep-title">' +
-      '<label class="choice"><input type="radio" name="remote_receiver_mode" value="continuous"' + (mode === "continuous" ? ' checked' : '') + '><span><b>Continuous listening</b><small>Best availability for short remote transmissions.</small><small class="mode-warning">Higher power draw.</small></span></label>' +
-      '<label class="choice"><input type="radio" name="remote_receiver_mode" value="wor"' + (mode === "wor" ? ' checked' : '') + '><span><b>Wake on radio</b><small>Periodically listens to reduce power consumption.</small></span></label></div></div>' +
-      '<div class="power-block" id="wor-settings"><div class="power-parameter"><div><label class="power-setting-title" for="remote-poll">Polling interval</label><p class="power-description">Time between radio wake-up events.</p></div><div class="inline-field"><input id="remote-poll" name="remote_poll_interval_ms" type="number" min="25" max="1800" step="1" value="' + Number(data.remote_sleep_poll_interval_ms) + '" required><span>ms</span></div></div>' +
+      '<div class="power-block"><div class="power-parameter"><div><label class="power-setting-title" for="remote-poll">Polling interval</label><p class="power-description">Time between radio wake-up events.</p></div><div class="inline-field"><input id="remote-poll" name="remote_poll_interval_ms" type="number" min="25" max="1800" step="1" value="' + Number(data.remote_sleep_poll_interval_ms) + '" required><span>ms</span></div></div>' +
       '<div class="power-parameter"><div><label class="power-setting-title" for="remote-duty">Receive duty cycle</label><p class="power-description">Nominal maximum receive time per polling cycle.</p></div><select id="remote-duty" name="remote_rx_time">' + dutyOptions + '</select></div>' +
       '<div class="power-parameter"><div><label class="power-setting-title" for="remote-calibration">Radio calibration</label><p class="power-description">More frequent calibration improves consistency but uses more power.</p></div><select id="remote-calibration" name="remote_calibration"><option value="every_fourth"' + (data.remote_sleep_calibration === "every_fourth" ? ' selected' : '') + '>Every fourth wake</option><option value="every_wake"' + (data.remote_sleep_calibration === "every_wake" ? ' selected' : '') + '>Every wake</option></select></div>' +
-      '<p class="power-note">Short remote transmissions may be missed in Wake on radio mode. Hold the remote button until the controller wakes.</p></div>' +
+      '<p class="power-note">Short transmissions can fall between polls. Hold the remote button until the controller wakes.</p></div>' +
       '<div class="power-block"><div class="toggle-setting">' + checkbox("two_stage_remote_sleep", "Use two-stage remote sleep", data.two_stage_remote_sleep_enabled) + '<p class="power-description">Starts with a longer-range profile, then changes to the long-term profile.</p></div>' +
       '<div id="two-stage-settings"><div class="power-parameter"><div><label class="power-setting-title" for="remote-duration">Initial-stage duration</label><p class="power-description">Time before switching to the long-term profile.</p></div><div class="inline-field"><input id="remote-duration" name="remote_initial_duration_s" type="number" min="60" max="2592000" step="1" value="' + Number(data.remote_sleep_initial_duration_s) + '" required><span>s</span></div></div>' +
       '<div class="power-parameter"><div><label class="power-setting-title" for="remote-evaluation">Wake qualification window</label><p class="power-description">Time allowed for a paired frame or physical input after waking.</p></div><div class="inline-field"><input id="remote-evaluation" name="remote_wake_evaluation_s" type="number" min="1" max="300" step="1" value="' + Number(data.remote_wake_evaluation_s) + '" required><span>s</span></div></div></div>' +
       '<div class="power-parameter"><div><label class="power-setting-title" for="initial-threshold">Initial carrier threshold</label><p class="power-description">Lower values provide longer wake range.</p></div><div class="inline-field"><input id="initial-threshold" name="remote_initial_threshold_dbm" type="number" min="-74" max="-54" step="1" value="' + Number(data.remote_sleep_initial_threshold_dbm) + '" required><span>dBm</span></div></div>' +
       '<div class="power-parameter"><div><label class="power-setting-title" for="long-threshold">Long-term carrier threshold</label><p class="power-description">Higher values reduce distant and unwanted wakes.</p></div><div class="inline-field"><input id="long-threshold" name="remote_long_threshold_dbm" type="number" min="-74" max="-54" step="1" value="' + Number(data.remote_sleep_long_threshold_dbm) + '" required><span>dBm</span></div></div></div>' +
-      '<div class="power-block remote-status"><strong>Current state</strong><dl><div><dt>Stage</dt><dd>' + escapeHtml(data.remote_sleep_stage) + '</dd></div><div><dt>Initial stage remaining</dt><dd>' + preciseDuration(data.remote_sleep_remaining_s) + '</dd></div><div><dt>Unqualified wakes</dt><dd>' + number(data.remote_sleep_unqualified_wakes) + '</dd></div><div><dt>Wake evaluation</dt><dd>' + (data.remote_wake_evaluation_active ? "Active" : "Inactive") + '</dd></div></dl></div></section>' : '';
+      '</section>' : '';
     return '<form id="configuration-form" class="config-form power-config-form" data-action="power">' +
       '<section class="panel power-main-panel" aria-labelledby="controller-sleep-title"><header class="power-section-head"><h2 id="controller-sleep-title">Controller sleep mode</h2></header>' +
       '<div class="power-block"><strong class="power-setting-title" id="sleep-delay-label">Enter sleep after</strong><p class="power-description">Time of inactivity before the controller enters sleep mode.</p>' +
@@ -379,7 +375,9 @@ const char APP_JS[] = R"JS((function () {
       '<label class="number-box"><span>Hours</span><input name="sleep_hours" type="number" min="0" step="1" value="' + hours + '" required></label>' +
       '<label class="number-box"><span>Seconds</span><input name="sleep_seconds" type="number" min="0" step="1" value="' + seconds + '" required></label></div>' +
       '<input name="idle_timeout_s" type="hidden" value="' + total + '"><div class="power-summary"><span>Total sleep delay</span><strong id="sleep-total"></strong></div><div class="power-summary power-countdown"><span>Idle time to shutdown</span><strong id="idle-countdown">Checking...</strong></div></div></section>' +
-      remote + '<button class="button primary wide" type="submit">Save configuration</button></form>';
+      remote + '<button class="button primary wide" type="submit">Save configuration</button>' +
+      '<button class="button primary wide" id="reboot-open" type="button">Reboot</button></form>' +
+      confirmationDialog("reboot-dialog", "Reboot controller?", "The controller will briefly shut down to reboot. Continue?", "Reboot");
   }
 
   function renderConfigurationPage(data) {
@@ -528,7 +526,29 @@ const char APP_JS[] = R"JS((function () {
     function refresh() { sides.forEach(function (side) { byId("motor-cal-" + side + "-run").disabled = running; byId("motor-cal-" + side + "-voltage").disabled = running || !captures[side]; }); byId("motor-cal-resistance").disabled = running; byId("motor-cal-duration").disabled = running; byId("motor-cal-save").disabled = running || !sides.every(function (side) { return calculated[side] !== null; }); }
     function recalculate(side) { var capture = captures[side], voltage = byId("motor-cal-" + side + "-voltage").valueAsNumber, r = resistance(), expected = null, scale = null; if (capture && r !== null && Number.isFinite(voltage) && voltage > 0) { expected = voltage / r; var value = expected / capture.raw; if (Number.isFinite(value) && value > 0 && Number(value.toFixed(6)) > 0) scale = value; } calculated[side] = scale === null ? null : Number(scale.toFixed(6)); byId("motor-cal-" + side + "-current").textContent = capture ? capture.raw.toFixed(3) : "-"; byId("motor-cal-" + side + "-expected").textContent = expected === null ? "-" : expected.toFixed(3); var difference = expected !== null && capture ? expected - capture.raw : null; byId("motor-cal-" + side + "-difference").textContent = difference === null ? "-" : (difference > 0 ? "+" : "") + difference.toFixed(3); byId("motor-cal-" + side + "-scale").value = calculated[side] === null ? "" : calculated[side].toFixed(6); refresh(); }
     function invalidate(side, message) { captures[side] = null; calculated[side] = null; byId("motor-cal-" + side + "-voltage").value = ""; state(side, message || "No test performed"); recalculate(side); }
-    function finish(side, data) { window.clearTimeout(pollTimer); running = false; byId("motor-cal-" + side + "-progress").hidden = true; if (data.status === "complete" && Number(data.uncorrected_current_a) > 0) { captures[side] = { raw: Number(data.uncorrected_current_a) }; state(side, "Test complete - enter DMM voltage", "good"); recalculate(side); byId("motor-cal-" + side + "-voltage").focus(); } else { state(side, "Test failed: " + (data.reason || "unknown"), "warn"); recalculate(side); } }
+    function showFailure(side, data) {
+      var message = "Test failed: " + (data.reason || "unknown");
+      if (data.reason === "motor_driver_fault") {
+        state(side, "Test blocked by an active " + side.toUpperCase() + " motor driver fault. Check Diagnostics.", "warn");
+        return;
+      }
+      if (data.reason === "signal_too_small") {
+        message = "Current change too small (" + Number(data.uncorrected_current_a).toFixed(3) + " A, " + data.sample_count + " samples). Check Diagnostics.";
+      }
+      state(side, message, "warn");
+      request("/api/diagnostics").then(function (diagnostics) {
+        if (byId("motor-cal-" + side + "-state").textContent !== message) return;
+        var faults = [];
+        sides.forEach(function (key) {
+          var label = key.toUpperCase();
+          if (diagnostics[key + "_motor_fault"]) faults.push(label + " motor fault");
+          if (diagnostics[key + "_sense_fault"]) faults.push(label + " sense fault");
+          if (diagnostics[key + "_motion_locked_out"]) faults.push(label + " motion locked");
+        });
+        if (faults.length) state(side, message + " " + faults.join(", ") + ".", "warn");
+      }).catch(function () { /* Keep the calibration result if diagnostics are unavailable. */ });
+    }
+    function finish(side, data) { window.clearTimeout(pollTimer); running = false; byId("motor-cal-" + side + "-progress").hidden = true; if (data.status === "complete" && Number(data.uncorrected_current_a) > 0) { captures[side] = { raw: Number(data.uncorrected_current_a) }; state(side, "Test complete - enter DMM voltage", "good"); recalculate(side); byId("motor-cal-" + side + "-voltage").focus(); } else { showFailure(side, data); recalculate(side); } }
     function poll(side, revision) { request("/api/calibration/motor-current").then(function (data) { if ((data.status === "complete" || data.status === "failed") && Number(data.revision) > revision && data.motor === side) { finish(side, data); return; } pollTimer = window.setTimeout(function () { poll(side, revision); }, 250); }).catch(function () { running = false; byId("motor-cal-" + side + "-progress").hidden = true; state(side, "Connection lost. Check the controller before retrying.", "warn"); refresh(); }); }
     function run(side) { if (running) return; var r = resistance(), ms = durationMs(); if (r === null || ms === null) { notice("motor-cal-setup-notice", "Enter a positive resistance and a test duration from 1 to 10000 ms.", true); (r === null ? byId("motor-cal-resistance") : byId("motor-cal-duration")).focus(); return; } notice("motor-cal-setup-notice", ""); notice("motor-cal-save-notice", ""); request("/api/calibration/motor-current").then(function (before) { running = true; invalidate(side); refresh(); state(side, "Test running..."); var progress = byId("motor-cal-" + side + "-progress"), bar = progress.firstElementChild; progress.hidden = false; bar.style.transition = "none"; bar.style.width = "0%"; bar.offsetWidth; bar.style.transition = "width " + ms + "ms linear"; bar.style.width = "100%"; var body = new URLSearchParams(); body.set("motor", side); body.set("duration_ms", String(ms)); return fetch("/api/calibration/motor-current/test", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); poll(side, Number(before.revision)); }); }).catch(function () { running = false; byId("motor-cal-" + side + "-progress").hidden = true; state(side, "Could not start test.", "warn"); refresh(); }); }
     sides.forEach(function (side) { byId("motor-cal-" + side + "-run").addEventListener("click", function () { run(side); }); byId("motor-cal-" + side + "-voltage").addEventListener("input", function () { notice("motor-cal-save-notice", ""); recalculate(side); }); });
@@ -887,6 +907,18 @@ const char APP_JS[] = R"JS((function () {
     }
 
     if (page === "configuration-power") {
+      var reboot = document.getElementById("reboot-open");
+      var rebootDialog = document.getElementById("reboot-dialog");
+      reboot.addEventListener("click", function () { rebootDialog.showModal(); });
+      rebootDialog.querySelector("[data-dialog-cancel]").addEventListener("click", function () { rebootDialog.close(); });
+      rebootDialog.querySelector("[data-dialog-confirm]").addEventListener("click", function () {
+        reboot.disabled = true;
+        rebootDialog.close();
+        fetch("/api/reboot", { method: "POST", cache: "no-store" }).then(function (response) {
+          if (response.status !== 202) throw new Error("Reboot request failed (HTTP " + response.status + ")");
+          reboot.textContent = "Reboot requested";
+        }).catch(function (error) { reboot.disabled = false; showError(error); });
+      });
       var durationFields = ["sleep_days", "sleep_hours", "sleep_seconds"].map(function (name) { return form.elements[name]; });
       var timeoutField = form.elements.idle_timeout_s;
       var totalOutput = document.getElementById("sleep-total");
@@ -909,17 +941,13 @@ const char APP_JS[] = R"JS((function () {
         }).then(function () { window.setTimeout(updateIdleCountdown, 1000); });
       };
       updateIdleCountdown();
-      var receiverModes = Array.prototype.slice.call(form.querySelectorAll('input[name="remote_receiver_mode"]'));
-      var worSettings = document.getElementById("wor-settings");
       var twoStageToggle = form.elements.two_stage_remote_sleep;
       var twoStageSettings = document.getElementById("two-stage-settings");
-      var syncRemoteSettings = function () {
-        if (worSettings) worSettings.hidden = form.elements.remote_receiver_mode.value !== "wor";
-        if (twoStageSettings) twoStageSettings.hidden = !twoStageToggle.checked;
-      };
-      receiverModes.forEach(function (field) { field.addEventListener("change", syncRemoteSettings); });
-      if (twoStageToggle) twoStageToggle.addEventListener("change", syncRemoteSettings);
-      if (receiverModes.length) syncRemoteSettings();
+      if (twoStageToggle && twoStageSettings) {
+        var syncRemoteSettings = function () { twoStageSettings.hidden = !twoStageToggle.checked; };
+        twoStageToggle.addEventListener("change", syncRemoteSettings);
+        syncRemoteSettings();
+      }
     }
 
     var wifiToggle = form.querySelector('input[name="wifi_enabled"]');

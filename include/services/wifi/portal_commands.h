@@ -27,6 +27,7 @@ enum class PortalCommandType : uint8_t
     SET_WIFI_ENABLED,
     SET_WIFI_PASSWORD,
     CLEAR_ERRORS,
+    REBOOT,
     FACTORY_RESET,
     FINALIZE_FOR_SHIPMENT,
 };

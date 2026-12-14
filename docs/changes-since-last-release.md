@@ -1,5 +1,9 @@
 # Changes Since Last Release
 
+- Motor current calibration skips a channel with an active motor driver fault. Disconnected position sensors and latched motion faults alone do not block calibration. The portal reports fault details and the measured current change for weak signals.
+
+- Added a Reboot button with confirmation below Save configuration on the Power page. Remote sleep settings now show polling controls directly and omit the Current state section. Saving Power settings selects Wake on Radio even if continuous listening was previously saved.
+
 - Added automatic five-second health checks and recovery for the Revision F CC1101 remote module and its PCA9536 I/O expander, including explicit SPI peripheral reattachment during CC1101 recovery, per-attempt recovery logs, verified restoration of the saved PCA9536 output state, bounded disconnected-device polling, an error-LED suspension flash, and a three-flash remote status indication after recovery.
 
 - Replaced the removed Revision F LED-brightness and RH offset potentiometers with persistent web adjustments, and added independent RH/LH sleepy-eye alignment controls from less open to more open.

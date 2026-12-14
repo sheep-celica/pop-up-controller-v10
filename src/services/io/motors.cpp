@@ -4,6 +4,7 @@
 #include <Preferences.h>
 
 #include "config.h"
+#include "services/io/io_expanders.h"
 #include "services/logging/logging.h"
 #include "services/pop_up_control/pop_up_control.h"
 
@@ -190,6 +191,19 @@ namespace {
         uint32_t duration_ms,
         MotorCurrentCalibrationResult* result)
     {
+        // Bench fixtures can leave the position sensing circuits disconnected.
+        const auto driver_fault = (&motor == &RH_DRV8243_MOTOR)
+            ? FaultExpanderSignal::RH_MOTOR_FAULT
+            : FaultExpanderSignal::LH_MOTOR_FAULT;
+        if (is_fault_expander_connected() && is_fault_expander_signal_active(driver_fault)) {
+            if (result) {
+                *result = {};
+                result->duration_ms = duration_ms;
+                result->reason = "motor_driver_fault";
+            }
+            LOG("MOTOR_CAL_RESULT motor=%s status=failed reason=motor_driver_fault", name);
+            return false;
+        }
         if (result) {
             *result = {};
             result->reason = "unknown";

@@ -1,5 +1,7 @@
 # Motor Current Calibration
 
+Calibration skips a channel when its motor driver fault signal is active (`motor_driver_fault`). Position sense faults, a previous motion lockout, a timeout or a fault on the other channel alone do not block the test. Normal movement protections are unchanged. If the measured current rises by 0.1 A or less (`signal_too_small`), check Diagnostics for motor and sense faults before retrying. The controller measures current only. The output voltage comes from the external meter.
+
 The `calibrateMotorCurrent` command measures the Revision E DRV8243 or Revision F DRV8873 IPROPI readout for one or both motor channels. It reports uncalibrated readings; the app supplies the resistor measurement and saves the calculated correction separately.
 
 On Revision E and Revision F bench fixtures, one load may be connected to both RH and LH motor outputs when using only the sequential `calibrateMotorCurrent` and `testMotorCurrent` workflows. Those workflows explicitly coast both channels before each pass, drive only the selected channel, and coast both channels afterward. Do not leave the outputs tied together for normal controller operation.
