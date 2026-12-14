@@ -416,10 +416,11 @@ const char APP_JS[] = R"JS((function () {
       '</nav></section>' : '';
     var shipment = data.manufacturing_access ? '<section class="factory-reset-zone shipment-finalization" aria-labelledby="shipment-finalization-title"><h2 id="shipment-finalization-title">Shipment finalization</h2><div><span><strong>' +
       (data.shipment_mode ? 'Shipment mode active' : 'Finalize controller for shipment') + '</strong><small>Clear statistics, errors, diagnostics, customer configuration and learned timing while preserving manufacturing data, paired remote, electrical calibration and Wi-Fi credentials.</small></span>' +
-      '<button class="button danger" id="shipment-finalization-open" type="button"' + (data.shipment_mode ? ' disabled' : '') + '>' + (data.shipment_mode ? 'Shipment mode active' : 'Finalize for shipment') + '</button></div></section>' +
+      '<span class="dialog-actions shipment-card-actions"><button class="button danger" id="shipment-finalization-open" type="button"' + (data.shipment_mode ? ' hidden' : '') + '>Finalize for shipment</button>' +
+      '<a class="button primary" id="shipment-label-open" href="/shipment-label" target="_blank" rel="noopener"' + (data.shipment_mode ? '' : ' hidden') + '>Prepare unit label</a></span></div></section>' +
       '<dialog id="shipment-finalization-dialog"><h2>Finalize for shipment?</h2><p>The controller will enter shipment mode until its shutdown</p><div class="dialog-actions"><button class="button ghost" data-shipment-cancel type="button">Cancel</button><button class="button danger" data-shipment-confirm type="button">Finalize for shipment</button></div></dialog>' +
       '<dialog id="shipment-finalization-failed"><h2>Shipment finalization failed</h2><p data-shipment-failure-message>The controller could not complete shipment cleanup.</p><div class="dialog-actions"><button class="button primary" data-shipment-failure-close type="button">OK</button></div></dialog>' +
-      '<dialog id="shipment-finalization-complete"><h2>Shipment finalization complete</h2><p>The cleaned controller-data export has been downloaded. The portal remains available for read-only inspection. Disconnect power when inspection is complete.</p><div class="dialog-actions"><button class="button ghost" data-shipment-download type="button">Download export again</button><button class="button primary" data-shipment-close type="button">Close</button></div></dialog>' : '';
+      '<dialog id="shipment-finalization-complete"><h2>Shipment finalization complete</h2><p>The cleaned controller-data export has been downloaded. Prepare and verify the unit label before disconnecting power.</p><div class="dialog-actions shipment-complete-actions"><a class="button primary" href="/shipment-label" target="_blank" rel="noopener">Prepare unit label</a><button class="button ghost" data-shipment-close type="button">Close</button></div></dialog>' : '';
     return '<div class="calibration-page"><section class="calibration-voltage" aria-label="Battery voltage"><span class="config-icon-tile">' + batteryIcon +
       '</span><span class="calibration-voltage-label">Battery voltage</span><output>' + Number(data.battery_voltage_v || 0).toFixed(2) +
       '<small>V</small></output></section><section class="calibration-section" aria-labelledby="calibration-constants-title">' +
@@ -713,6 +714,7 @@ const char APP_JS[] = R"JS((function () {
     var confirmDialog = document.getElementById("shipment-finalization-dialog");
     var failureDialog = document.getElementById("shipment-finalization-failed");
     var completeDialog = document.getElementById("shipment-finalization-complete");
+    var labelOpen = document.getElementById("shipment-label-open");
     if (!open || !confirmDialog || !failureDialog || !completeDialog) return;
     var failureMessage = failureDialog.querySelector("[data-shipment-failure-message]");
     function showFailure(message) {
@@ -725,7 +727,8 @@ const char APP_JS[] = R"JS((function () {
         if (data.status === "succeeded") {
           downloadControllerExport();
           open.disabled = true;
-          open.textContent = "Shipment mode active";
+          open.hidden = true;
+          if (labelOpen) labelOpen.hidden = false;
           completeDialog.showModal();
           return;
         }
@@ -748,7 +751,6 @@ const char APP_JS[] = R"JS((function () {
       });
     });
     failureDialog.querySelector("[data-shipment-failure-close]").addEventListener("click", function () { failureDialog.close(); });
-    completeDialog.querySelector("[data-shipment-download]").addEventListener("click", downloadControllerExport);
     completeDialog.querySelector("[data-shipment-close]").addEventListener("click", function () { completeDialog.close(); });
   }
 

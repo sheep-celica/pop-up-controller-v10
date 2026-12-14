@@ -8,7 +8,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from label_printing.label_generator import (  # noqa: E402
-    LabelData, LabelLayout, data_from_export, render_pair, wifi_qr_payload,
+    CONTROLLER_PORTAL_URL, LabelData, LabelLayout, data_from_export, render_pair,
+    wifi_qr_payload,
 )
 from label_printing.niimbot_usb import packet, parse_packet  # noqa: E402
 
@@ -16,7 +17,7 @@ from label_printing.niimbot_usb import packet, parse_packet  # noqa: E402
 class ControllerLabelTests(unittest.TestCase):
     def test_pair_has_expected_300_dpi_geometry(self):
         image = render_pair(LabelData("PCV10-001", "Pop-up Controller 1234ABCD", "password123"))
-        self.assertEqual((591, 177), image.size)
+        self.assertEqual((295, 354), image.size)
         self.assertEqual("1", image.mode)
 
     def test_long_valid_credentials_still_render(self):
@@ -26,6 +27,9 @@ class ControllerLabelTests(unittest.TestCase):
     def test_wifi_payload_escapes_metacharacters(self):
         payload = wifi_qr_payload('car;wifi:one', r'pass,word\ok')
         self.assertEqual(r'WIFI:T:WPA;S:car\;wifi\:one;P:pass\,word\\ok;;', payload)
+
+    def test_wifi_label_names_local_portal(self):
+        self.assertEqual("http://controller.local/", CONTROLLER_PORTAL_URL)
 
     def test_export_requires_shipment_mode_and_password(self):
         document = {

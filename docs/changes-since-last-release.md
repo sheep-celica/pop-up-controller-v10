@@ -17,6 +17,11 @@
 
 - Shipment-mode JSON exports now include the Wi-Fi password for connection-label recovery, while ordinary exports omit the password from both current configuration and factory-baseline data.
 
+- Integrated shipment finalization with the loopback manufacturing label agent, including a shipment-only label-job endpoint and a retryable **Prepare unit label** action after cleanup.
+
+- Fixed factory-baseline SSID reconstruction truncating the controller network name on printed labels, and refined shipment-mode portal actions to prevent text and dialog-button overflow.
+- Added `http://controller.local/` to the Wi-Fi credential label so the portal address remains with the unit.
+
 This file tracks changes made after the latest tagged release. Older release history is available through Git tags and GitHub Releases.
 
 Current base release: `v2.5.0`.

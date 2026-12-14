@@ -24,8 +24,9 @@ namespace config
         constexpr char GENERATED_PASSWORD_ALPHABET[] =
             "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
         constexpr size_t UNIQUE_ID_HEX_LENGTH = 8;
-        constexpr const char* SSID_PREFIX = "Pop-up Controller ";
-        constexpr const char* HOSTNAME_PREFIX = "popup-";
+        constexpr size_t SSID_MAX_LENGTH = 32;
+        constexpr char SSID_PREFIX[] = "Pop-up Controller ";
+        constexpr char HOSTNAME_PREFIX[] = "popup-";
         constexpr uint32_t TASK_STACK_SIZE = 4096;
         constexpr uint32_t TASK_POLL_MS = 10;
     }

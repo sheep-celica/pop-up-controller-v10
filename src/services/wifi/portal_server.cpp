@@ -112,6 +112,27 @@ namespace
         return result;
     }
 
+    String html_attribute(const char* value)
+    {
+        String result;
+        if (!value) return result;
+        for (const char* cursor = value; *cursor; ++cursor)
+        {
+            switch (*cursor)
+            {
+                case '&': result += "&amp;"; break;
+                case '<': result += "&lt;"; break;
+                case '>': result += "&gt;"; break;
+                case '"': result += "&quot;"; break;
+                case '\'': result += "&#39;"; break;
+                default:
+                    if (static_cast<uint8_t>(*cursor) >= 0x20) result += *cursor;
+                    break;
+            }
+        }
+        return result;
+    }
+
     String pretty_json(const String& input)
     {
         String output;
@@ -1077,6 +1098,96 @@ namespace
         s_http.send(202, "application/json", "{\"accepted\":true}");
     }
 
+    bool load_shipment_label_data(FactoryBaseline& baseline, String& error)
+    {
+        if (!is_shipment_finalization_mode())
+        {
+            error = "Shipment finalization has not completed";
+            return false;
+        }
+        if (!load_factory_baseline(baseline))
+        {
+            error = "Factory baseline is unavailable";
+            return false;
+        }
+        if (!baseline.manufacturing_locked || !baseline.serial_number || !baseline.serial_number[0])
+        {
+            error = "Manufacturing serial number is unavailable";
+            return false;
+        }
+        if (!baseline.wifi_ssid || !baseline.wifi_ssid[0] ||
+            !baseline.wifi_password || !baseline.wifi_password[0])
+        {
+            error = "Shipment Wi-Fi credentials are unavailable";
+            return false;
+        }
+        return true;
+    }
+
+    void send_shipment_label_job()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
+            return;
+        }
+        FactoryBaseline baseline;
+        String error;
+        if (!load_shipment_label_data(baseline, error))
+        {
+            const String body = String("{\"error\":") + json_string(error.c_str()) + "}";
+            s_http.sendHeader("Cache-Control", "no-store");
+            s_http.send(409, "application/json", body);
+            return;
+        }
+        String body;
+        body.reserve(256);
+        body = "{\"schema\":\"popup-controller-label-job\",\"schema_version\":1";
+        body += ",\"serial_number\":" + json_string(baseline.serial_number);
+        body += ",\"ssid\":" + json_string(baseline.wifi_ssid);
+        body += ",\"password\":" + json_string(baseline.wifi_password) + "}";
+        s_http.sendHeader("Cache-Control", "no-store");
+        s_http.sendHeader("Pragma", "no-cache");
+        s_http.send(200, "application/json; charset=utf-8", body);
+    }
+
+    void send_shipment_label_bridge()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "text/plain", "Manufacturing access required.");
+            return;
+        }
+        FactoryBaseline baseline;
+        String error;
+        if (!load_shipment_label_data(baseline, error))
+        {
+            s_http.sendHeader("Cache-Control", "no-store");
+            s_http.send(409, "text/plain", error);
+            return;
+        }
+
+        String html;
+        html.reserve(1200);
+        html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">";
+        html += "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">";
+        html += "<title>Opening label preview</title></head><body>";
+        html += "<form id=\"label-job\" method=\"post\" action=\"http://127.0.0.1:17321/jobs\">";
+        html += "<input type=\"hidden\" name=\"schema\" value=\"popup-controller-label-job\">";
+        html += "<input type=\"hidden\" name=\"schema_version\" value=\"1\">";
+        html += "<input type=\"hidden\" name=\"serial_number\" value=\"" + html_attribute(baseline.serial_number) + "\">";
+        html += "<input type=\"hidden\" name=\"ssid\" value=\"" + html_attribute(baseline.wifi_ssid) + "\">";
+        html += "<input type=\"hidden\" name=\"password\" value=\"" + html_attribute(baseline.wifi_password) + "\">";
+        html += "<noscript><button type=\"submit\">Open label preview</button></noscript></form>";
+        html += "<p>Opening the local label preview...</p><script>document.getElementById('label-job').submit();</script>";
+        html += "</body></html>";
+        s_http.sendHeader("Cache-Control", "no-store");
+        s_http.sendHeader("Pragma", "no-cache");
+        s_http.sendHeader("Referrer-Policy", "no-referrer");
+        s_http.sendHeader("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; form-action http://127.0.0.1:17321");
+        s_http.send(200, "text/html; charset=utf-8", html);
+    }
+
     void send_diagnostics()
     {
         const ManufacturingData manufacturing = get_manufacturing_data();
@@ -1580,7 +1691,7 @@ namespace
             css += portal_assets::CONFIG_POPUP_CSS;
             css += portal_assets::CONFIG_TIMING_CSS;
             css += portal_assets::PORTAL_PAGE_CSS;
-            s_http.sendHeader("Cache-Control", "public, max-age=3600");
+            s_http.sendHeader("Cache-Control", "no-cache");
             s_http.send(200, "text/css; charset=utf-8", css);
         });
         s_http.on("/assets/app.js", HTTP_GET, [] {
@@ -1601,6 +1712,8 @@ namespace
         s_http.on("/api/factory-reset", HTTP_POST, request_factory_reset);
         s_http.on("/api/shipment-finalization", HTTP_GET, send_shipment_finalization_status);
         s_http.on("/api/shipment-finalization", HTTP_POST, request_shipment_finalization);
+        s_http.on("/api/shipment-label-job", HTTP_GET, send_shipment_label_job);
+        s_http.on("/shipment-label", HTTP_GET, send_shipment_label_bridge);
         s_http.on("/api/diagnostics", HTTP_GET, send_diagnostics);
         s_http.on("/api/diagnostics/remote-module-installed", HTTP_POST, update_remote_module_installed);
         s_http.on("/api/configuration", HTTP_GET, send_configuration);

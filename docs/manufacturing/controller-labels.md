@@ -1,9 +1,9 @@
 # Controller Labels
 
-The standalone label utility generates the two-up 50 x 15 mm bitmap used by
-NIIMBOT T 25 x 15 mm / 2R stock. The left sticker carries a portrait Wi-Fi QR
-design rotated into its physical 25 x 15 mm area. The right sticker carries the
-controller identity in landscape orientation.
+The standalone label utility generates the two-up 25 x 30 mm bitmap used by
+NIIMBOT T 25 x 15 mm / 2R stock. The first sticker along the feed direction
+carries a portrait Wi-Fi QR design rotated into its physical 25 x 15 mm area.
+The second sticker carries the controller identity in landscape orientation.
 
 Install the Python dependencies:
 

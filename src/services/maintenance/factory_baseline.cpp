@@ -49,7 +49,9 @@ namespace {
     };
 
     StoredFactoryBaseline s_loaded{};
-    char s_ssid[sizeof(config::wifi::SSID_PREFIX) + 8] = {};
+    static_assert(sizeof(config::wifi::SSID_PREFIX) - 1 + config::wifi::UNIQUE_ID_HEX_LENGTH <=
+                  config::wifi::SSID_MAX_LENGTH, "Wi-Fi SSID buffer is too small");
+    char s_ssid[config::wifi::SSID_MAX_LENGTH + 1] = {};
 
     void copy_text(char* destination, size_t size, const char* source)
     {
