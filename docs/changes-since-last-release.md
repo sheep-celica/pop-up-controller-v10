@@ -104,6 +104,7 @@ Current base release: `v2.5.0`.
 
 ### Tooling
 
+- Added the custom ESP32-S3 esptool package's `intelhex` runtime dependency to verification and release runners so clean GitHub environments can build release bundles reliably.
 - Pinned the PlatformIO Espressif 32 platform to 6.10.0 so fresh local and GitHub Actions builds use the supported Arduino core instead of silently upgrading to an incompatible major version.
 - Added a Plotly serial diagnostic viewer for switch and motion tests; generated plots are ignored by Git.
 - The diagnostic viewer can now request saved tests directly from a controller over a serial port.

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install platformio
+      - run: pip install platformio intelhex
       - name: Check documentation links
         run: python scripts/check_markdown_links.py
       - name: Run native tests
@@ -34,6 +34,6 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install platformio
+      - run: pip install platformio intelhex
       - name: Build ${{ matrix.environment }}
         run: platformio run -e "${{ matrix.environment }}"
