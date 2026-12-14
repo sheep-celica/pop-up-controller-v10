@@ -9,6 +9,7 @@
 
 - Preserved the provisioned Wi-Fi password through factory reset and re-enabled Wi-Fi so the controller's printed connection QR remains valid.
 - Added manufacturing-token shipment finalization to the Calibration page, including read-only portal inspection and an automatic timestamped JSON export after cleanup.
+- Shipment finalization now generates and verifies a unique 12-character Wi-Fi password when one has not been provisioned, saves it in the factory baseline, and reports specific cleanup failures in a portal-styled dialog instead of a generic browser alert.
 - Expanded shipment cleanup to clear diagnostic records while preserving manufacturing data, paired remote identity, electrical calibration, and Wi-Fi identity/password.
 - Added manufacturing-access controller identity provisioning to the Calibration page, with browser-local date defaults, constrained production fields, read-only controller details, confirmation, and permanent one-time locking. Manufacturing underscores are now preserved instead of converted to spaces.
 

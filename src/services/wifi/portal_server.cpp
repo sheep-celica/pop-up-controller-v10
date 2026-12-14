@@ -1018,6 +1018,27 @@ namespace
         }
     }
 
+    const char* shipment_failure_name(ShipmentFinalizationFailure failure)
+    {
+        switch (failure)
+        {
+            case ShipmentFinalizationFailure::ALREADY_ACTIVE: return "already_active";
+            case ShipmentFinalizationFailure::WIFI_PASSWORD: return "wifi_password";
+            case ShipmentFinalizationFailure::ERROR_LOG: return "error_log";
+            case ShipmentFinalizationFailure::STATISTICS: return "statistics";
+            case ShipmentFinalizationFailure::DIAGNOSTICS: return "diagnostics";
+            case ShipmentFinalizationFailure::ILLUMINATION_FAULT_CONFIGURATION: return "illumination_fault_configuration";
+            case ShipmentFinalizationFailure::REMOTE_INPUT_CONFIGURATION: return "remote_input_configuration";
+            case ShipmentFinalizationFailure::POP_UP_CONFIGURATION: return "pop_up_configuration";
+            case ShipmentFinalizationFailure::USER_ADJUSTMENTS: return "user_adjustments";
+            case ShipmentFinalizationFailure::POWER_CONFIGURATION: return "power_configuration";
+            case ShipmentFinalizationFailure::TIMING_CALIBRATION: return "timing_calibration";
+            case ShipmentFinalizationFailure::WIFI_ENABLE: return "wifi_enable";
+            case ShipmentFinalizationFailure::FACTORY_BASELINE: return "factory_baseline";
+            default: return "none";
+        }
+    }
+
     void send_shipment_finalization_status()
     {
         if (!has_manufacturing_access())
@@ -1027,7 +1048,9 @@ namespace
         }
         const String body = String("{\"status\":") +
             json_string(shipment_status_name(get_shipment_finalization_status())) +
-            ",\"shipment_mode\":" + bool_json(is_shipment_finalization_mode()) + "}";
+            ",\"shipment_mode\":" + bool_json(is_shipment_finalization_mode()) +
+            ",\"failure\":" + json_string(shipment_failure_name(get_shipment_finalization_failure())) +
+            ",\"message\":" + json_string(get_shipment_finalization_failure_message()) + "}";
         s_http.sendHeader("Cache-Control", "no-store");
         s_http.send(200, "application/json", body);
     }

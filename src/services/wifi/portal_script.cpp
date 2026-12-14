@@ -418,6 +418,7 @@ const char APP_JS[] = R"JS((function () {
       (data.shipment_mode ? 'Shipment mode active' : 'Finalize controller for shipment') + '</strong><small>Clear statistics, errors, diagnostics, customer configuration and learned timing while preserving manufacturing data, paired remote, electrical calibration and Wi-Fi credentials.</small></span>' +
       '<button class="button danger" id="shipment-finalization-open" type="button"' + (data.shipment_mode ? ' disabled' : '') + '>' + (data.shipment_mode ? 'Shipment mode active' : 'Finalize for shipment') + '</button></div></section>' +
       '<dialog id="shipment-finalization-dialog"><h2>Finalize for shipment?</h2><p>The controller will enter shipment mode until its shutdown</p><div class="dialog-actions"><button class="button ghost" data-shipment-cancel type="button">Cancel</button><button class="button danger" data-shipment-confirm type="button">Finalize for shipment</button></div></dialog>' +
+      '<dialog id="shipment-finalization-failed"><h2>Shipment finalization failed</h2><p data-shipment-failure-message>The controller could not complete shipment cleanup.</p><div class="dialog-actions"><button class="button primary" data-shipment-failure-close type="button">OK</button></div></dialog>' +
       '<dialog id="shipment-finalization-complete"><h2>Shipment finalization complete</h2><p>The cleaned controller-data export has been downloaded. The portal remains available for read-only inspection. Disconnect power when inspection is complete.</p><div class="dialog-actions"><button class="button ghost" data-shipment-download type="button">Download export again</button><button class="button primary" data-shipment-close type="button">Close</button></div></dialog>' : '';
     return '<div class="calibration-page"><section class="calibration-voltage" aria-label="Battery voltage"><span class="config-icon-tile">' + batteryIcon +
       '</span><span class="calibration-voltage-label">Battery voltage</span><output>' + Number(data.battery_voltage_v || 0).toFixed(2) +
@@ -710,8 +711,15 @@ const char APP_JS[] = R"JS((function () {
   function bindShipmentFinalization() {
     var open = document.getElementById("shipment-finalization-open");
     var confirmDialog = document.getElementById("shipment-finalization-dialog");
+    var failureDialog = document.getElementById("shipment-finalization-failed");
     var completeDialog = document.getElementById("shipment-finalization-complete");
-    if (!open || !confirmDialog || !completeDialog) return;
+    if (!open || !confirmDialog || !failureDialog || !completeDialog) return;
+    var failureMessage = failureDialog.querySelector("[data-shipment-failure-message]");
+    function showFailure(message) {
+      open.disabled = false;
+      failureMessage.textContent = message || "The controller could not complete shipment cleanup.";
+      failureDialog.showModal();
+    }
     function poll() {
       request("/api/shipment-finalization").then(function (data) {
         if (data.status === "succeeded") {
@@ -721,11 +729,10 @@ const char APP_JS[] = R"JS((function () {
           completeDialog.showModal();
           return;
         }
-        if (data.status === "failed") throw new Error("Controller cleanup failed");
+        if (data.status === "failed") { showFailure(data.message); return; }
         window.setTimeout(poll, 250);
       }).catch(function (error) {
-        open.disabled = false;
-        window.alert("Shipment finalization failed: " + error.message);
+        showFailure("Could not read the finalization result: " + error.message);
       });
     }
     open.addEventListener("click", function () { confirmDialog.showModal(); });
@@ -737,10 +744,10 @@ const char APP_JS[] = R"JS((function () {
         if (!response.ok) throw new Error("HTTP " + response.status);
         poll();
       }).catch(function (error) {
-        open.disabled = false;
-        window.alert("Could not start shipment finalization: " + error.message);
+        showFailure("Could not start shipment finalization: " + error.message);
       });
     });
+    failureDialog.querySelector("[data-shipment-failure-close]").addEventListener("click", function () { failureDialog.close(); });
     completeDialog.querySelector("[data-shipment-download]").addEventListener("click", downloadControllerExport);
     completeDialog.querySelector("[data-shipment-close]").addEventListener("click", function () { completeDialog.close(); });
   }

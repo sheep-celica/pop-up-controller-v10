@@ -11,6 +11,21 @@
 #include "config.h"
 #include "services/logging/logging.h"
 
+namespace {
+    bool is_valid_password(const char* password)
+    {
+        if (!password) return false;
+        const size_t length = std::strlen(password);
+        if (length < config::wifi::PASSWORD_MIN_LENGTH ||
+            length > config::wifi::PASSWORD_MAX_LENGTH) return false;
+        for (size_t i = 0; i < length; ++i) {
+            const unsigned char c = static_cast<unsigned char>(password[i]);
+            if (c < 0x20 || c > 0x7e) return false;
+        }
+        return true;
+    }
+}
+
 bool WifiIdentity::initialize()
 {
     if (initialized_) return true;
@@ -46,13 +61,8 @@ bool save_wifi_enabled_configuration(bool enabled)
 
 bool save_wifi_password_configuration(const char* password)
 {
-    if (!password) return false;
+    if (!is_valid_password(password)) return false;
     const size_t length = std::strlen(password);
-    if (length < config::wifi::PASSWORD_MIN_LENGTH || length > config::wifi::PASSWORD_MAX_LENGTH) return false;
-    for (size_t i = 0; i < length; ++i) {
-        const unsigned char c = static_cast<unsigned char>(password[i]);
-        if (c < 0x20 || c > 0x7e) return false;
-    }
     Preferences preferences;
     if (!preferences.begin(config::wifi::IDENTITY_NAMESPACE, false)) return false;
     const size_t written = preferences.putString(config::wifi::PASSWORD_KEY, password);
@@ -66,9 +76,33 @@ bool has_wifi_password_configuration()
     if (!preferences.begin(config::wifi::IDENTITY_NAMESPACE, true)) return false;
     const String password = preferences.getString(config::wifi::PASSWORD_KEY, "");
     preferences.end();
-    const size_t length = password.length();
-    return length >= config::wifi::PASSWORD_MIN_LENGTH &&
-        length <= config::wifi::PASSWORD_MAX_LENGTH;
+    return is_valid_password(password.c_str());
+}
+
+bool ensure_wifi_password_configuration(bool* generated)
+{
+    if (generated) *generated = false;
+    if (has_wifi_password_configuration()) return true;
+
+    constexpr size_t alphabet_length = sizeof(config::wifi::GENERATED_PASSWORD_ALPHABET) - 1;
+    static_assert(config::wifi::GENERATED_PASSWORD_LENGTH >= config::wifi::PASSWORD_MIN_LENGTH,
+        "Generated Wi-Fi password is too short");
+    static_assert(config::wifi::GENERATED_PASSWORD_LENGTH <= config::wifi::PASSWORD_MAX_LENGTH,
+        "Generated Wi-Fi password is too long");
+
+    char password[config::wifi::GENERATED_PASSWORD_LENGTH + 1] = {};
+    const uint16_t unbiased_limit = (256u / alphabet_length) * alphabet_length;
+    size_t index = 0;
+    while (index < config::wifi::GENERATED_PASSWORD_LENGTH) {
+        uint8_t random_byte = 0;
+        esp_fill_random(&random_byte, sizeof(random_byte));
+        if (random_byte >= unbiased_limit) continue;
+        password[index++] = config::wifi::GENERATED_PASSWORD_ALPHABET[random_byte % alphabet_length];
+    }
+
+    if (!save_wifi_password_configuration(password) || !has_wifi_password_configuration()) return false;
+    if (generated) *generated = true;
+    return true;
 }
 
 bool WifiIdentity::load_or_create_id()

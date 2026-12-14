@@ -18,6 +18,14 @@
 namespace {
     bool s_shipment_finalization_mode = false;
     volatile ShipmentFinalizationStatus s_status = ShipmentFinalizationStatus::IDLE;
+    volatile ShipmentFinalizationFailure s_failure = ShipmentFinalizationFailure::NONE;
+
+    bool fail(ShipmentFinalizationFailure failure)
+    {
+        s_failure = failure;
+        s_status = ShipmentFinalizationStatus::FAILED;
+        return false;
+    }
 }
 
 bool is_shipment_finalization_mode()
@@ -30,18 +38,49 @@ ShipmentFinalizationStatus get_shipment_finalization_status()
     return s_status;
 }
 
+ShipmentFinalizationFailure get_shipment_finalization_failure()
+{
+    return s_failure;
+}
+
+const char* get_shipment_finalization_failure_message()
+{
+    switch (s_failure)
+    {
+        case ShipmentFinalizationFailure::ALREADY_ACTIVE: return "Shipment mode is already active.";
+        case ShipmentFinalizationFailure::WIFI_PASSWORD: return "Could not generate and save the controller Wi-Fi password.";
+        case ShipmentFinalizationFailure::ERROR_LOG: return "Could not clear the error log.";
+        case ShipmentFinalizationFailure::STATISTICS: return "Could not clear statistical data.";
+        case ShipmentFinalizationFailure::DIAGNOSTICS: return "Could not clear diagnostic test records.";
+        case ShipmentFinalizationFailure::ILLUMINATION_FAULT_CONFIGURATION: return "Could not reset illumination fault reporting.";
+        case ShipmentFinalizationFailure::REMOTE_INPUT_CONFIGURATION: return "Could not reset remote-input configuration.";
+        case ShipmentFinalizationFailure::POP_UP_CONFIGURATION: return "Could not reset pop-up configuration.";
+        case ShipmentFinalizationFailure::USER_ADJUSTMENTS: return "Could not reset user adjustments.";
+        case ShipmentFinalizationFailure::POWER_CONFIGURATION: return "Could not reset power configuration.";
+        case ShipmentFinalizationFailure::TIMING_CALIBRATION: return "Could not save the cleared pop-up timing calibration.";
+        case ShipmentFinalizationFailure::WIFI_ENABLE: return "Could not enable Wi-Fi for the next boot.";
+        case ShipmentFinalizationFailure::FACTORY_BASELINE: return "Could not save and verify the factory baseline.";
+        default: return "";
+    }
+}
+
 bool finalize_for_shipment()
 {
     if (s_shipment_finalization_mode)
     {
-        return false;
+        return fail(ShipmentFinalizationFailure::ALREADY_ACTIVE);
     }
 
-    if (config::features::HAS_WIFI && !has_wifi_password_configuration())
+    s_failure = ShipmentFinalizationFailure::NONE;
+    if (config::features::HAS_WIFI)
     {
-        LOG("Shipment finalization rejected: a valid Wi-Fi password must be provisioned first.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        bool generated = false;
+        if (!ensure_wifi_password_configuration(&generated))
+        {
+            LOG("Shipment finalization failed: could not generate and save a Wi-Fi password.");
+            return fail(ShipmentFinalizationFailure::WIFI_PASSWORD);
+        }
+        if (generated) LOG("Shipment finalization generated and saved a unique Wi-Fi password.");
     }
 
     s_status = ShipmentFinalizationStatus::RUNNING;
@@ -51,58 +90,50 @@ bool finalize_for_shipment()
     if (!error_log_manager.clear_error_log_entries())
     {
         LOG("Shipment finalization failed: could not clear the error log.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        return fail(ShipmentFinalizationFailure::ERROR_LOG);
     }
 
     if (!statistics_manager.clear_all_statistics())
     {
         LOG("Shipment finalization failed: could not clear statistical data.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        return fail(ShipmentFinalizationFailure::STATISTICS);
     }
 
     if (!diagnostics_clear())
     {
         LOG("Shipment finalization failed: could not clear diagnostic test records.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        return fail(ShipmentFinalizationFailure::DIAGNOSTICS);
     }
 
     if (!reset_illumination_fault_reporting_to_default())
     {
         LOG("Shipment finalization failed: could not reset illumination fault reporting.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        return fail(ShipmentFinalizationFailure::ILLUMINATION_FAULT_CONFIGURATION);
     }
 
     if (!reset_remote_input_configuration_to_defaults() ||
         !reset_remote_input_action_mapping_to_defaults())
     {
         LOG("Shipment finalization failed: could not reset remote-input configuration.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        return fail(ShipmentFinalizationFailure::REMOTE_INPUT_CONFIGURATION);
     }
 
     if (!reset_pop_up_configuration_to_defaults())
     {
         LOG("Shipment finalization failed: could not reset pop-up configuration.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        return fail(ShipmentFinalizationFailure::POP_UP_CONFIGURATION);
     }
 
     if (!reset_adjustments_configuration_to_defaults())
     {
         LOG("Shipment finalization failed: could not reset user adjustments.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        return fail(ShipmentFinalizationFailure::USER_ADJUSTMENTS);
     }
 
     if (!reset_power_configuration_to_default())
     {
         LOG("Shipment finalization failed: could not reset power configuration.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        return fail(ShipmentFinalizationFailure::POWER_CONFIGURATION);
     }
 
     RH_POP_UP.timing_calibration.clear();
@@ -112,22 +143,19 @@ bool finalize_for_shipment()
     if (!rh_timing_saved || !lh_timing_saved)
     {
         LOG("Shipment finalization failed: could not save cleared RH/LH pop-up timing calibration to NVS.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        return fail(ShipmentFinalizationFailure::TIMING_CALIBRATION);
     }
 
     if (config::features::HAS_WIFI && !save_wifi_enabled_configuration(true))
     {
         LOG("Shipment finalization failed: could not enable Wi-Fi for the next boot.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        return fail(ShipmentFinalizationFailure::WIFI_ENABLE);
     }
 
     if (!save_factory_baseline())
     {
         LOG("Shipment finalization failed: could not save and verify the factory baseline.");
-        s_status = ShipmentFinalizationStatus::FAILED;
-        return false;
+        return fail(ShipmentFinalizationFailure::FACTORY_BASELINE);
     }
 
     RH_POP_UP.reset_timeout();

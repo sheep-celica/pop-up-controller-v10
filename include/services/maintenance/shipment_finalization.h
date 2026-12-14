@@ -12,7 +12,27 @@ enum class ShipmentFinalizationStatus : unsigned char
     FAILED,
 };
 
+enum class ShipmentFinalizationFailure : unsigned char
+{
+    NONE,
+    ALREADY_ACTIVE,
+    WIFI_PASSWORD,
+    ERROR_LOG,
+    STATISTICS,
+    DIAGNOSTICS,
+    ILLUMINATION_FAULT_CONFIGURATION,
+    REMOTE_INPUT_CONFIGURATION,
+    POP_UP_CONFIGURATION,
+    USER_ADJUSTMENTS,
+    POWER_CONFIGURATION,
+    TIMING_CALIBRATION,
+    WIFI_ENABLE,
+    FACTORY_BASELINE,
+};
+
 ShipmentFinalizationStatus get_shipment_finalization_status();
+ShipmentFinalizationFailure get_shipment_finalization_failure();
+const char* get_shipment_finalization_failure_message();
 
 // Clears manufacturing-test data while preserving manufacturing identity and
 // electrical calibration and provisioned Wi-Fi identity. Clears learned pop-up
