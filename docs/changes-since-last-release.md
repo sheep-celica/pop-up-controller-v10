@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- Grouped the Configuration overview into Behavior & inputs and Controller settings, with compact links and a separate Reset to default settings row.
+
 - Motor current calibration skips a channel with an active motor driver fault. Disconnected position sensors and latched motion faults alone do not block calibration. The portal reports fault details and the measured current change for weak signals.
 
 - Added a Reboot button with confirmation below Save configuration on the Power page. Remote sleep settings now show polling controls directly and omit the Current state section. Saving Power settings selects Wake on Radio even if continuous listening was previously saved.

@@ -218,20 +218,24 @@ const char APP_JS[] = R"JS((function () {
       "pop-up": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path class="config-icon-fill" d="M12 4a8 8 0 0 0 0 16Z"/></svg>',
       adjustments: '<svg viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>',
       inputs: '<svg viewBox="0 0 24 24"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg>',
-      safety: '<svg viewBox="0 0 24 24"><path d="M12 4v10" stroke-width="3.5"/><circle class="config-icon-fill" cx="12" cy="19" r="1.7"/></svg>',
+      safety: '<svg viewBox="0 0 24 24"><path d="m12 2 8 3v7q0 6-8 10-8-4-8-10V5zM12 8v4m0 4h.01"/></svg>',
       power: '<svg viewBox="0 0 24 24"><path d="M12 3v9M7 6a8 8 0 1 0 10 0"/></svg>',
-      calibration: '<svg viewBox="0 0 24 24"><path d="M3 11c0-6 7-6 9 1s9 7 9 1" stroke-width="3"/></svg>',
+      calibration: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 12h4l2 3 4-6 2 3h4"/></svg>',
       wifi: '<svg viewBox="0 0 24 24"><path d="M5 10.5a12 12 0 0 1 14 0M8 13.5a7.5 7.5 0 0 1 8 0M10.8 16.4a3.3 3.3 0 0 1 2.4 0"/><circle class="config-icon-fill" cx="12" cy="19" r="1"/></svg>'
     };
     var chevron = '<svg class="config-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
-    var areas = [["pop-up", "Pop-up behavior", "Sleepy-eyes behavior and sensing configuration"], ["adjustments", "LED settings", "LED brightness adjustment"], ["inputs", "Remote inputs", "Remote mappings and headlight behavior"],
-      ["safety", "Safety", "Movement protections and safety overrides"], ["power", "Power", "Controller and remote sleep timing"],
-      ["calibration", "Calibration", "Battery and current readout calibrations"], ["wifi", "Wi-Fi", "Identity and radio status"]];
-    var navigation = '<nav class="config-nav-list" aria-label="Configuration areas">' + areas.map(function (area) {
-      return '<a class="config-nav-item" href="/configuration-' + area[0] + '"><span class="config-icon-tile" aria-hidden="true">' + icons[area[0]] + '</span><span class="config-item-copy"><strong>' + area[1] + '</strong><small>' + area[2] + '</small></span>' + chevron + '</a>';
-    }).join("") + '</nav>';
-    var danger = '<section class="factory-reset-zone" aria-labelledby="factory-reset-title"><h2 id="factory-reset-title">Danger zone</h2><div><span><strong>Factory reset controller</strong><small>Restore the identity, pairing and electrical calibration recorded at shipment while preserving lifetime statistics.</small></span><button class="button danger" id="factory-reset-open" type="button">Factory reset</button></div></section>' +
-      '<dialog id="factory-reset-dialog"><form method="dialog"><h2>Factory reset controller?</h2><p>Configuration, learned timing, errors and diagnostics will be cleared. Wi-Fi credentials, remote pairing, manufacturing data, and battery and motor-current calibration will be restored to their shipment values. Lifetime statistics will be preserved and Wi-Fi will be enabled.</p><label class="field"><span>Type RESET to continue</span><input id="factory-reset-confirmation" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button danger" id="factory-reset-confirm" value="default" type="button" disabled>Factory reset</button></div></form></dialog>';
+    function group(label, keys) {
+      return '<h2>' + label + '</h2><div class="config-nav-list">' + keys.map(function (key) {
+        var route = "configuration-" + key;
+        return '<a class="config-nav-item" href="/' + route + '"><span class="config-icon-tile" aria-hidden="true">' +
+          icons[key] + '</span>' + titles[route] + chevron + '</a>';
+      }).join("") + '</div>';
+    }
+    var navigation = '<nav class="config-overview" aria-label="Configuration areas">' +
+      group("Behavior &amp; inputs", ["pop-up", "adjustments", "inputs"]) +
+      group("Controller settings", ["safety", "power", "calibration", "wifi"]) + '</nav>';
+    var danger = '<section class="factory-reset-zone" aria-labelledby="factory-reset-title"><h2 id="factory-reset-title">Danger zone</h2><div><strong>Reset to default settings</strong><button class="button danger" id="factory-reset-open" type="button">Factory reset</button></div></section>' +
+      '<dialog id="factory-reset-dialog"><form method="dialog"><h2>Reset to default settings?</h2><p>Configuration, learned timing, errors and diagnostics will be cleared. Wi-Fi credentials, remote pairing, manufacturing data, and battery and motor-current calibration will be restored to their shipment values. Lifetime statistics will be preserved and Wi-Fi will be enabled.</p><label class="field"><span>Type RESET to continue</span><input id="factory-reset-confirmation" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button danger" id="factory-reset-confirm" value="default" type="button" disabled>Factory reset</button></div></form></dialog>';
     return navigation + danger;
   }
 
@@ -1137,7 +1141,14 @@ const char APP_JS[] = R"JS((function () {
   function loadPage() {
     if (page === "home") return;
     document.getElementById("page-title").textContent = titles[page] || "Controller";
-    if (page === "configuration") { content.innerHTML = renderConfiguration(); bindFactoryReset(); return; }
+    if (page === "configuration") {
+      document.querySelector(".subheader").innerHTML =
+        '<nav class="config-crumb" aria-label="Breadcrumb"><a href="/"><span aria-hidden="true">&#8592;</span>Pop-up Controller</a><span aria-hidden="true">&#8250;</span><span aria-current="page">Configuration</span></nav>' +
+        '<div class="config-heading"><span aria-hidden="true">&#9881;&#xfe0e;</span><h1 id="page-title">Configuration</h1></div>';
+      content.innerHTML = renderConfiguration();
+      bindFactoryReset();
+      return;
+    }
     if (page === "calibration-battery-voltage") {
       var calibrationBack = document.querySelector(".back");
       if (calibrationBack) { calibrationBack.href = "/configuration-calibration"; calibrationBack.textContent = "\u2039 Calibration"; }
