@@ -22,13 +22,14 @@ input[type=number]{appearance:textfield;-moz-appearance:textfield}input[type=num
 /* Configuration overview */
 body[data-page=configuration] .shell{padding-top:6px}
 body[data-page=configuration] .subheader{padding:0 0 16px}
-.config-crumb,.config-crumb a,.config-heading,.config-nav-item{display:flex;align-items:center;gap:12px}
-.config-crumb{margin-bottom:16px;color:var(--muted);font-size:.85rem}
-.config-crumb a{gap:8px;color:inherit;text-decoration:none}
-.config-crumb a span,.config-heading span{display:grid;place-items:center}
-.config-crumb a span{width:34px;height:34px;border:1px solid var(--border);border-radius:8px;font-size:1.1rem}
-.config-crumb a:hover{color:var(--text)}
-.config-crumb [aria-current],.config-heading span{color:#ff9a5c}
+.breadcrumb,.breadcrumb a,.config-heading,.config-nav-item{display:flex;align-items:center;gap:12px}
+.breadcrumb{margin-bottom:16px;color:var(--muted);font-size:.85rem}
+.breadcrumb a{gap:8px;color:inherit;text-decoration:none}
+.breadcrumb a span:first-child,.config-heading span{display:grid;place-items:center}
+.breadcrumb a span:first-child{flex:none;width:34px;height:34px;border:1px solid var(--border);border-radius:8px;font-size:1.1rem}
+.breadcrumb a:hover{color:var(--text)}
+.breadcrumb [aria-current]{overflow-wrap:anywhere}
+.breadcrumb [aria-current],.config-heading span{color:#ff9a5c}
 .config-heading{padding:16px;border:1px solid #452f25;border-radius:12px;background:#1d1917}
 .config-heading span{width:44px;height:44px;border-radius:12px;background:#412a20;font-size:1.5rem}
 .config-heading h1{font-size:1.5rem;letter-spacing:-.02em}

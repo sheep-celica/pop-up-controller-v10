@@ -1140,36 +1140,38 @@ const char APP_JS[] = R"JS((function () {
 
   function loadPage() {
     if (page === "home") return;
-    document.getElementById("page-title").textContent = titles[page] || "Controller";
+    var title = titles[page] || "Controller";
+    var parent = page.indexOf("calibration-") === 0 ? "configuration-calibration" :
+      page.indexOf("configuration-") === 0 ? "configuration" : null;
+    if (parent) {
+      document.querySelector(".breadcrumb a").href = "/" + parent;
+      document.getElementById("parent-title").textContent = titles[parent];
+    }
+    document.querySelector(".breadcrumb [aria-current]").textContent = title;
+    document.getElementById("page-title").textContent = title;
     if (page === "configuration") {
-      document.querySelector(".subheader").innerHTML =
-        '<nav class="config-crumb" aria-label="Breadcrumb"><a href="/"><span aria-hidden="true">&#8592;</span>Pop-up Controller</a><span aria-hidden="true">&#8250;</span><span aria-current="page">Configuration</span></nav>' +
-        '<div class="config-heading"><span aria-hidden="true">&#9881;&#xfe0e;</span><h1 id="page-title">Configuration</h1></div>';
+      var heading = document.querySelector(".subheader .title-row");
+      if (heading) {
+        heading.className = "config-heading";
+        heading.insertAdjacentHTML("afterbegin", '<span aria-hidden="true">&#9881;&#xfe0e;</span>');
+      }
       content.innerHTML = renderConfiguration();
       bindFactoryReset();
       return;
     }
     if (page === "calibration-battery-voltage") {
-      var calibrationBack = document.querySelector(".back");
-      if (calibrationBack) { calibrationBack.href = "/configuration-calibration"; calibrationBack.textContent = "\u2039 Calibration"; }
       request("/api/calibration/battery-voltage").then(function (data) { content.innerHTML = renderBatteryVoltageCalibration(data); bindBatteryVoltageCalibration(data); }).catch(showError);
       return;
     }
     if (page === "calibration-motor-current") {
-      var motorCalibrationBack = document.querySelector(".back");
-      if (motorCalibrationBack) { motorCalibrationBack.href = "/configuration-calibration"; motorCalibrationBack.textContent = "\u2039 Calibration"; }
       content.innerHTML = renderMotorCurrentCalibration(); bindMotorCurrentCalibration();
       return;
     }
     if (page === "calibration-controller-identity") {
-      var identityBack = document.querySelector(".back");
-      if (identityBack) { identityBack.href = "/configuration-calibration"; identityBack.textContent = "\u2039 Calibration"; }
       request("/api/calibration/controller-identity").then(function (data) { content.innerHTML = renderControllerIdentity(data); bindControllerIdentity(); }).catch(showError);
       return;
     }
     if (page.indexOf("configuration-") === 0) {
-      var back = document.querySelector(".back");
-      if (back) { back.href = "/configuration"; back.textContent = "\u2039 Configuration"; }
       request("/api/configuration").then(function (data) { content.innerHTML = renderConfigurationPage(data); bindConfigurationForm(); }).catch(showError);
       return;
     }

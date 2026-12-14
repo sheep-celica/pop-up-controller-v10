@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- All portal subpages now show the same back arrow, parent link, and current page label as the Configuration overview.
+
 - Grouped the Configuration overview into Behavior & inputs and Controller settings, with compact links and a separate Reset to default settings row.
 
 - Motor current calibration skips a channel with an active motor driver fault. Disconnected position sensors and latched motion faults alone do not block calibration. The portal reports fault details and the measured current change for weak signals.
