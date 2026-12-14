@@ -1,6 +1,6 @@
 # Changes Since Last Release
 
-- All portal subpages now show the same back arrow, parent link, and current page label as the Configuration overview.
+- Portal subpages now use consistent spacing around the back arrow and parent link, with the current page name in white.
 
 - Grouped the Configuration overview into Behavior & inputs and Controller settings, with compact links and a separate Reset to default settings row.
 
