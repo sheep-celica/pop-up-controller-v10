@@ -66,7 +66,7 @@ After connecting to the network, the following web page can be accessed in a bro
 
 `http://controller.local/`
 
-The configuration has many options to read and adjust controller data.  
+The web page provides many options to read and adjust controller data.  
 It also offers a basic health check, factory reset and firmware upgrade.  
 
 ### Restriction
