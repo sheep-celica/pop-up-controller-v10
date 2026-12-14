@@ -192,6 +192,14 @@ void process_portal_commands()
                 saved = rh_saved && lh_saved;
                 break;
             }
+            case PortalCommandType::SAVE_MANUFACTURING_IDENTITY:
+                saved = save_manufacture_data_once(
+                    command.manufacture_date,
+                    command.product_serial,
+                    command.board_serial,
+                    command.board_revision,
+                    command.intended_car);
+                break;
             case PortalCommandType::SET_WIFI_ENABLED:
                 saved = save_wifi_enabled_configuration(command.enabled); break;
             case PortalCommandType::SET_WIFI_PASSWORD:

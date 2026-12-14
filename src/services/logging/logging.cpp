@@ -59,24 +59,6 @@ namespace {
         snprintf(dst, dst_size, "%s", src);
     }
 
-    void replace_char_in_place(char* text, char from, char to)
-    {
-        if (!text) return;
-
-        for (size_t i = 0; text[i] != '\0'; ++i)
-        {
-            if (text[i] == from) {
-                text[i] = to;
-            }
-        }
-    }
-
-    void copy_and_normalize_manufacture_field(char* dst, size_t dst_size, const char* src)
-    {
-        copy_cstr(dst, dst_size, src);
-        replace_char_in_place(dst, '_', ' ');
-    }
-
     bool is_ascii_digit(char c)
     {
         return c >= '0' && c <= '9';
@@ -334,16 +316,11 @@ bool save_manufacture_data_once(
     char normalized_board_revision[BOARD_REVISION_MAX_CHARS + 1] = "";
     char normalized_car_model[CAR_MODEL_MAX_CHARS + 1] = "";
 
-    copy_and_normalize_manufacture_field(
-        normalized_manufacture_date, sizeof(normalized_manufacture_date), manufacture_date);
-    copy_and_normalize_manufacture_field(
-        normalized_serial_number, sizeof(normalized_serial_number), serial_number);
-    copy_and_normalize_manufacture_field(
-        normalized_board_serial, sizeof(normalized_board_serial), board_serial);
-    copy_and_normalize_manufacture_field(
-        normalized_board_revision, sizeof(normalized_board_revision), board_revision);
-    copy_and_normalize_manufacture_field(
-        normalized_car_model, sizeof(normalized_car_model), car_model);
+    copy_cstr(normalized_manufacture_date, sizeof(normalized_manufacture_date), manufacture_date);
+    copy_cstr(normalized_serial_number, sizeof(normalized_serial_number), serial_number);
+    copy_cstr(normalized_board_serial, sizeof(normalized_board_serial), board_serial);
+    copy_cstr(normalized_board_revision, sizeof(normalized_board_revision), board_revision);
+    copy_cstr(normalized_car_model, sizeof(normalized_car_model), car_model);
 
     if (!validate_numeric_serial_number(normalized_serial_number)) {
         return false;

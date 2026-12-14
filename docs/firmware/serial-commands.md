@@ -82,7 +82,7 @@ In normal use, this interface is mainly there so the [Pop-up Controller V10 Appl
 - `writeMotorStallProtection <true|false> <current_a> <duration_ms> <startup_blanking_ms>`: validates, applies, and persists the shared RH/LH Revision E stall-protection configuration. Both pop-ups must be idle or locked out. Current must be 0.5-20.0 A, duration 1-2500 ms, and startup blanking 0-2500 ms.
 - `clearStatisticalData <password>`: clears stored statistics after the required password is provided
 - `writeManufactureData <manufacture_date> <serial_number> <board_serial> <board_revision> <car_model...>`: writes and locks one-time manufacturing data
-- `writeManufactureData` converts `_` to spaces in the stored manufacturing-data fields before saving to NVS
+- `writeManufactureData` preserves underscores in manufacturing-data fields. The final car-model argument may contain spaces.
 
 ## Notes
 

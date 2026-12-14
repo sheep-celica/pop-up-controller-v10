@@ -23,6 +23,7 @@ enum class PortalCommandType : uint8_t
     RUN_MOTOR_CURRENT_CALIBRATION,
     SAVE_MOTOR_CURRENT_CALIBRATION,
     SAVE_TIMING_CALIBRATION,
+    SAVE_MANUFACTURING_IDENTITY,
     SET_WIFI_ENABLED,
     SET_WIFI_PASSWORD,
     CLEAR_ERRORS,
@@ -56,6 +57,11 @@ struct PortalCommand
     uint64_t values64[2];
     float values_float[2];
     char text[64];
+    char manufacture_date[32];
+    char product_serial[13];
+    char board_serial[40];
+    char board_revision[24];
+    char intended_car[40];
 };
 
 bool setup_portal_commands();

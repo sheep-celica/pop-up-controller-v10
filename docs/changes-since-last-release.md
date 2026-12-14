@@ -5,11 +5,16 @@
 - Replaced the removed Revision F LED-brightness and RH offset potentiometers with persistent web adjustments, and added independent RH/LH sleepy-eye alignment controls from less open to more open.
 
 - Added a verified shipment factory baseline in a dedicated NVS partition; factory reset now restores shipment-time Wi-Fi credentials, paired remote, manufacturing identity, and electrical calibration instead of preserving later customer changes, while continuing to preserve lifetime statistics.
-- Added factory-baseline identity, pairing, calibration, manufacturing data, and Wi-Fi credentials to version 2 controller JSON exports.
+- Added factory-baseline identity, pairing, calibration, manufacturing data, and Wi-Fi configuration to version 2 controller JSON exports.
 
 - Preserved the provisioned Wi-Fi password through factory reset and re-enabled Wi-Fi so the controller's printed connection QR remains valid.
 - Added manufacturing-token shipment finalization to the Calibration page, including read-only portal inspection and an automatic timestamped JSON export after cleanup.
 - Expanded shipment cleanup to clear diagnostic records while preserving manufacturing data, paired remote identity, electrical calibration, and Wi-Fi identity/password.
+- Added manufacturing-access controller identity provisioning to the Calibration page, with browser-local date defaults, constrained production fields, read-only controller details, confirmation, and permanent one-time locking. Manufacturing underscores are now preserved instead of converted to spaces.
+
+- Added a standalone NIIMBOT B1 Pro USB label generator for two-up 25 x 15 mm controller labels, including Wi-Fi QR, credential, controller identity, preview, calibration, and direct-print modes.
+
+- Shipment-mode JSON exports now include the Wi-Fi password for connection-label recovery, while ordinary exports omit the password from both current configuration and factory-baseline data.
 
 This file tracks changes made after the latest tagged release. Older release history is available through Git tags and GitHub Releases.
 

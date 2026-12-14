@@ -364,6 +364,108 @@ namespace
         send_page("calibration-motor-current");
     }
 
+    void send_controller_identity_page()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "text/plain", "Manufacturing access required.");
+            return;
+        }
+        send_page("calibration-controller-identity");
+    }
+
+    void send_controller_identity()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
+            return;
+        }
+        const ManufacturingData m = get_manufacturing_data();
+        const WifiServiceStatus wifi = get_wifi_service_status();
+        String body = "{\"locked\":" + String(bool_json(m.locked));
+        body += ",\"manufacture_date\":" + json_string(m.manufacture_date);
+        body += ",\"serial_number\":" + json_string(m.serial_number);
+        body += ",\"board_serial\":" + json_string(m.board_serial);
+        body += ",\"board_revision\":" + json_string(m.board_revision);
+        body += ",\"car_model\":" + json_string(m.car_model);
+        body += ",\"initial_firmware\":" + json_string(m.locked ? m.initial_fw_version : get_current_build_version());
+        body += ",\"compiled_board\":" + json_string(config::board::DISPLAY_NAME);
+        body += ",\"unique_id\":" + json_string(wifi.unique_id) + "}";
+        s_http.send(200, "application/json", body);
+    }
+
+    bool is_digits_only(const String& value)
+    {
+        if (value.isEmpty()) return false;
+        for (size_t i = 0; i < value.length(); ++i)
+            if (value[i] < '0' || value[i] > '9') return false;
+        return true;
+    }
+
+    bool is_board_serial_form_value(const String& value)
+    {
+        if (value.isEmpty()) return false;
+        for (size_t i = 0; i < value.length(); ++i)
+        {
+            const char c = value[i];
+            if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+                  (c >= 'a' && c <= 'z') || c == '_')) return false;
+        }
+        return true;
+    }
+
+    void save_controller_identity_from_portal()
+    {
+        if (!has_manufacturing_access())
+        {
+            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
+            return;
+        }
+        const ManufacturingData existing = get_manufacturing_data();
+        if (existing.locked)
+        {
+            s_http.send(409, "application/json", "{\"error\":\"Controller identity is already locked\"}");
+            return;
+        }
+        const char* required[] = {"manufacture_date", "serial_number", "board_serial", "board_revision", "car_model"};
+        for (const char* name : required)
+        {
+            if (!s_http.hasArg(name) || s_http.arg(name).isEmpty())
+            {
+                s_http.send(400, "application/json", "{\"error\":\"Missing identity field\"}");
+                return;
+            }
+        }
+        const String date = s_http.arg("manufacture_date");
+        const String product_serial = s_http.arg("serial_number");
+        const String board_serial = s_http.arg("board_serial");
+        const String board_revision = s_http.arg("board_revision");
+        const String car_model = s_http.arg("car_model");
+        if (date.length() != 10 || date[4] != '-' || date[7] != '-' ||
+            !is_digits_only(date.substring(0, 4) + date.substring(5, 7) + date.substring(8, 10)) ||
+            product_serial.length() > 12 || !is_digits_only(product_serial) ||
+            board_serial.length() > 39 || !is_board_serial_form_value(board_serial) ||
+            board_revision != "Revision F" || car_model != "T18 Toyota Celica")
+        {
+            s_http.send(400, "application/json", "{\"error\":\"Invalid identity field\"}");
+            return;
+        }
+        PortalCommand command{};
+        command.type = PortalCommandType::SAVE_MANUFACTURING_IDENTITY;
+        snprintf(command.manufacture_date, sizeof(command.manufacture_date), "%s", date.c_str());
+        snprintf(command.product_serial, sizeof(command.product_serial), "%s", product_serial.c_str());
+        snprintf(command.board_serial, sizeof(command.board_serial), "%s", board_serial.c_str());
+        snprintf(command.board_revision, sizeof(command.board_revision), "%s", board_revision.c_str());
+        snprintf(command.intended_car, sizeof(command.intended_car), "%s", car_model.c_str());
+        if (!enqueue_portal_command(command))
+        {
+            s_http.send(503, "application/json", "{\"error\":\"Controller command queue is busy\"}");
+            return;
+        }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
+    }
+
     const char* motor_calibration_status_name(PortalMotorCalibrationStatus status)
     {
         switch (status)
@@ -643,6 +745,7 @@ namespace
         const PortalSnapshot snapshot = copy_snapshot();
         const String requested_generated_at = s_http.hasArg("generated_at") ? s_http.arg("generated_at") : String();
         const String generated_at = is_browser_iso_timestamp(requested_generated_at) ? requested_generated_at : String();
+        const bool shipment_export = is_shipment_finalization_mode();
 
         String body;
         body.reserve(12000);
@@ -688,7 +791,11 @@ namespace
             body += ",\"captured_by_firmware\":" + json_string(factory_baseline.captured_by_firmware);
             body += ",\"wifi\":{\"unique_id\":" + json_string(factory_baseline.wifi_unique_id);
             body += ",\"ssid\":" + json_string(factory_baseline.wifi_ssid);
-            body += ",\"password\":" + json_string(factory_baseline.wifi_password) + "}";
+            body += ",\"password_exported\":" + String(bool_json(shipment_export));
+            if (shipment_export) {
+                body += ",\"password\":" + json_string(factory_baseline.wifi_password);
+            }
+            body += "}";
             body += ",\"remote\":{\"paired\":" + String(bool_json(factory_baseline.paired_remote_present));
             body += ",\"paired_remote_id\":" + String(factory_baseline.paired_remote_id);
             body += ",\"module_installed\":" + String(bool_json(factory_baseline.remote_module_installed)) + "}";
@@ -740,7 +847,14 @@ namespace
         body += ",\"calibrate_every_fourth_wake\":" + String(bool_json(power.remote_radio.calibrate_every_fourth_wake));
         body += ",\"initial_carrier_threshold_dbm\":" + String(static_cast<int>(power.remote_radio.initial_carrier_threshold_dbm));
         body += ",\"long_term_carrier_threshold_dbm\":" + String(static_cast<int>(power.remote_radio.long_term_carrier_threshold_dbm)) + "}";
-        body += ",\"wifi\":{\"enabled\":true,\"ssid\":" + json_string(wifi.ssid) + ",\"password_exported\":false}}";
+        body += ",\"wifi\":{\"enabled\":true,\"ssid\":" + json_string(wifi.ssid);
+        body += ",\"password_exported\":" + String(bool_json(shipment_export));
+        if (shipment_export) {
+            // Successful shipment finalization has already written and verified
+            // this immutable baseline, so it is the authoritative label secret.
+            body += ",\"password\":" + json_string(factory_baseline_valid ? factory_baseline.wifi_password : "");
+        }
+        body += "}}";
 
         body += ",\n  \"calibration\":{\"battery_voltage\":{\"calibrated\":" + String(bool_json(battery_calibrated));
         body += ",\"scale_a\":" + String(battery_a, 6) + ",\"offset_b\":" + String(battery_b, 6) + "}";
@@ -1474,10 +1588,13 @@ namespace
         s_http.on("/api/manufacturing/wifi-override", HTTP_POST, update_manufacturing_wifi_override);
         s_http.on("/calibration/battery-voltage", HTTP_GET, send_battery_voltage_calibration_page);
         s_http.on("/calibration/motor-current", HTTP_GET, send_motor_current_calibration_page);
+        s_http.on("/calibration/controller-identity", HTTP_GET, send_controller_identity_page);
         s_http.on("/api/calibration/battery-voltage", HTTP_GET, send_battery_voltage_calibration);
         s_http.on("/api/calibration/motor-current", HTTP_GET, send_motor_current_calibration);
         s_http.on("/api/calibration/motor-current/test", HTTP_POST, start_motor_current_calibration);
         s_http.on("/api/calibration/motor-current/save", HTTP_POST, save_motor_current_calibration_from_portal);
+        s_http.on("/api/calibration/controller-identity", HTTP_GET, send_controller_identity);
+        s_http.on("/api/calibration/controller-identity", HTTP_POST, save_controller_identity_from_portal);
         s_http.on("/api/calibration/timing/save", HTTP_POST, save_timing_calibration_from_portal);
         s_http.on("/api/remote", HTTP_GET, send_remote_status);
         s_http.on("/api/remote/pair", HTTP_POST, start_remote_pairing);

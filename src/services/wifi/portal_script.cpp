@@ -23,6 +23,7 @@ const char APP_JS[] = R"JS((function () {
     "configuration-calibration": "Calibration",
     "calibration-battery-voltage": "Battery voltage calibration",
     "calibration-motor-current": "Motor current calibration",
+    "calibration-controller-identity": "Controller identity configuration",
     "configuration-wifi": "Wi-Fi"
   };
 
@@ -395,6 +396,7 @@ const char APP_JS[] = R"JS((function () {
   function calibrationConfiguration(data) {
     var batteryIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4M7 12h4m-2-2v4m5-2h3"/></svg>';
     var currentIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-8l1-8Z"/></svg>';
+    var identityIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4M7 13h7M17 9h.01"/></svg>';
     function fixed(value) { return Number(value || 0).toFixed(6); }
     function procedure(path, icon, title, description) {
       return '<a class="calibration-procedure" href="' + path + '"><span class="config-icon-tile">' + icon + '</span>' +
@@ -410,6 +412,7 @@ const char APP_JS[] = R"JS((function () {
       '<h2 id="calibration-procedures-title">Calibration procedures</h2><nav class="calibration-procedures" aria-label="Calibration procedures">' +
       procedure("/calibration/battery-voltage", batteryIcon, "Battery voltage calibration", "Calibrate the battery voltage measurement") +
       procedure("/calibration/motor-current", currentIcon, "Motor current calibration", "Calibrate RH and LH motor current measurements") +
+      procedure("/calibration/controller-identity", identityIcon, "Controller identity configuration", "Provision and lock controller production identity") +
       '</nav></section>' : '';
     var shipment = data.manufacturing_access ? '<section class="factory-reset-zone shipment-finalization" aria-labelledby="shipment-finalization-title"><h2 id="shipment-finalization-title">Shipment finalization</h2><div><span><strong>' +
       (data.shipment_mode ? 'Shipment mode active' : 'Finalize controller for shipment') + '</strong><small>Clear statistics, errors, diagnostics, customer configuration and learned timing while preserving manufacturing data, paired remote, electrical calibration and Wi-Fi credentials.</small></span>' +
@@ -531,6 +534,51 @@ const char APP_JS[] = R"JS((function () {
     byId("motor-cal-duration").addEventListener("input", function () { notice("motor-cal-setup-notice", ""); });
     byId("motor-cal-save").addEventListener("click", function () { if (running || !sides.every(function (side) { return calculated[side] !== null; })) return; var button = byId("motor-cal-save"), body = new URLSearchParams(); body.set("rh_scale", String(calculated.rh)); body.set("lh_scale", String(calculated.lh)); button.disabled = true; fetch("/api/calibration/motor-current/save", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); notice("motor-cal-save-notice", "Calibration accepted. The controller is saving both values."); window.setTimeout(function () { request("/api/calibration/motor-current").then(function (data) { if (Math.abs(Number(data.rh_scale) - calculated.rh) < 0.000001 && Math.abs(Number(data.lh_scale) - calculated.lh) < 0.000001) notice("motor-cal-save-notice", "Calibration saved."); else notice("motor-cal-save-notice", "Could not verify the saved calibration.", true); }); }, 300); }).catch(function () { notice("motor-cal-save-notice", "Could not save calibration.", true); }).then(refresh); });
     refresh();
+  }
+
+  function localIsoDate() {
+    var now = new Date();
+    function two(value) { return String(value).padStart(2, "0"); }
+    return now.getFullYear() + "-" + two(now.getMonth() + 1) + "-" + two(now.getDate());
+  }
+
+  function renderControllerIdentity(data) {
+    var identityRows = '<div class="data-list">' + row("Manufacture date", data.manufacture_date) + row("Product serial", data.serial_number) +
+      row("Board serial", data.board_serial) + row("Board revision", data.board_revision) + row("Intended car", data.car_model) + '</div>';
+    var fixedRows = '<div class="data-list">' + row("Initial firmware", data.initial_firmware) + row("Compiled board", data.compiled_board) + row("Wi-Fi unique ID", data.unique_id) + '</div>';
+    if (data.locked) return '<div class="battery-cal-page">' + panel("Controller identity", identityRows, "Provisioned and permanently locked") + panel("Controller details", fixedRows) + '</div>';
+    return '<div class="battery-cal-page"><form id="identity-form" class="battery-cal-section battery-cal-panel">' +
+      '<h2>Production identity</h2><div class="battery-cal-constants"><div><label class="battery-cal-label" for="identity-date">Manufacture date</label><div class="battery-cal-number"><input id="identity-date" name="manufacture_date" type="date" value="' + localIsoDate() + '" required></div></div>' +
+      '<div><label class="battery-cal-label" for="identity-product-serial">Product serial</label><div class="battery-cal-number"><input id="identity-product-serial" name="serial_number" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="12" autocomplete="off" required></div></div>' +
+      '<div><label class="battery-cal-label" for="identity-board-serial">Board serial</label><div class="battery-cal-number"><input id="identity-board-serial" name="board_serial" type="text" pattern="[A-Za-z0-9_]+" maxlength="39" autocomplete="off" required></div></div>' +
+      '<div><label class="battery-cal-label" for="identity-board-revision">Board revision</label><div class="battery-cal-number"><select id="identity-board-revision" name="board_revision"><option selected>Revision F</option></select></div></div>' +
+      '<div><label class="battery-cal-label" for="identity-car">Intended car</label><div class="battery-cal-number"><select id="identity-car" name="car_model"><option selected>T18 Toyota Celica</option></select></div></div></div></form>' +
+      '<section class="battery-cal-section"><h2>Controller details</h2>' + fixedRows + '</section>' +
+      '<button class="button primary wide battery-cal-save" id="identity-save" type="button">Save identity</button><p class="battery-cal-notice" id="identity-notice" role="status" hidden></p>' +
+      '<dialog id="identity-confirm"><h2>Save and lock controller identity?</h2><p>This identity can only be saved once. Verify every value before continuing.</p><div id="identity-confirm-values" class="data-list"></div><div class="dialog-actions"><button class="button ghost" data-identity-cancel type="button">Cancel</button><button class="button danger" data-identity-confirm type="button">Save and lock identity</button></div></dialog></div>';
+  }
+
+  function bindControllerIdentity() {
+    var form = document.getElementById("identity-form");
+    if (!form) return;
+    var save = document.getElementById("identity-save"), dialog = document.getElementById("identity-confirm"), notice = document.getElementById("identity-notice");
+    var product = document.getElementById("identity-product-serial"), board = document.getElementById("identity-board-serial");
+    function showNotice(message, error) { notice.textContent = message; notice.classList.toggle("error", !!error); notice.hidden = !message; }
+    function waitForLock(attempt) { return request("/api/calibration/controller-identity").then(function (data) { if (data.locked) return data; if (attempt >= 8) throw new Error("save not confirmed"); return new Promise(function (resolve) { window.setTimeout(resolve, 250); }).then(function () { return waitForLock(attempt + 1); }); }); }
+    product.addEventListener("input", function () { product.value = product.value.replace(/[^0-9]/g, ""); showNotice(""); });
+    board.addEventListener("input", function () { board.value = board.value.replace(/[^A-Za-z0-9_]/g, ""); showNotice(""); });
+    save.addEventListener("click", function () {
+      if (!form.reportValidity()) return;
+      var values = new FormData(form);
+      document.getElementById("identity-confirm-values").innerHTML = row("Manufacture date", values.get("manufacture_date")) + row("Product serial", values.get("serial_number")) + row("Board serial", values.get("board_serial")) + row("Board revision", values.get("board_revision")) + row("Intended car", values.get("car_model"));
+      dialog.showModal();
+    });
+    dialog.querySelector("[data-identity-cancel]").addEventListener("click", function () { dialog.close(); });
+    dialog.querySelector("[data-identity-confirm]").addEventListener("click", function () {
+      var button = this, body = new URLSearchParams(new FormData(form));
+      button.disabled = true; save.disabled = true; dialog.close(); showNotice("Identity accepted. The controller is saving it.");
+      fetch("/api/calibration/controller-identity", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); return waitForLock(0); }).then(function (data) { content.innerHTML = renderControllerIdentity(data); }).catch(function () { showNotice("Could not save and verify the controller identity.", true); button.disabled = false; save.disabled = false; });
+    });
   }
 
   function drawTimingChart() {
@@ -1063,6 +1111,12 @@ const char APP_JS[] = R"JS((function () {
       var motorCalibrationBack = document.querySelector(".back");
       if (motorCalibrationBack) { motorCalibrationBack.href = "/configuration-calibration"; motorCalibrationBack.textContent = "\u2039 Calibration"; }
       content.innerHTML = renderMotorCurrentCalibration(); bindMotorCurrentCalibration();
+      return;
+    }
+    if (page === "calibration-controller-identity") {
+      var identityBack = document.querySelector(".back");
+      if (identityBack) { identityBack.href = "/configuration-calibration"; identityBack.textContent = "\u2039 Calibration"; }
+      request("/api/calibration/controller-identity").then(function (data) { content.innerHTML = renderControllerIdentity(data); bindControllerIdentity(); }).catch(showError);
       return;
     }
     if (page.indexOf("configuration-") === 0) {
