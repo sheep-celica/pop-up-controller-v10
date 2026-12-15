@@ -16,7 +16,7 @@ In normal use, this interface is mainly there so the [Pop-up Controller V10 Appl
 - `help`: prints the full list of available commands
 - `printEverything`: prints a broad status dump including manufacturing data, statistics, calibration, errors, temperature, battery voltage, board-supported power features, and fault-reporting configuration
 - `printBuildInfo`: prints firmware version, build timestamp, board id, and board display name
-- `printStatisticalData`: prints stored statistics counters
+- `printStatisticalData`: prints live counters, including movement statistics still waiting for the 30-second idle save
 - `printErrors`: prints the stored error log
 - `printDiagnosticTests`: prints the last saved switch and motion diagnostic tests as `DIAG_BEGIN`, `DIAG_EVENT`, and `DIAG_END` records
 - `readBatteryVoltage`: reads and prints the current battery voltage

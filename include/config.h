@@ -72,8 +72,16 @@ namespace config
         constexpr uint8_t       BATTERY_TIMING_PROFILE_RUNS     = 8;
         constexpr float         BENCH_MODE_MAX_BATTERY_V        = 7.0f;  // Below this, treat supply as USB/bench rather than car battery.
 
+        namespace error_history
+        {
+            constexpr const char* FORMAT_KEY = "grouped";
+            constexpr const char* GROUP_KEYS[] = {"grp0", "grp1", "grp2", "grp3", "grp4", "grp5", "grp6", "grp7"};
+        }
+
         namespace statistics
         {
+            constexpr uint32_t MOTOR_STATS_FLUSH_MS = 30'000;
+            constexpr uint32_t RETRY_MS = 5'000;
             // Total runtime counter is persisted at this interval to reduce flash wear.
             constexpr uint32_t RUNTIME_FLUSH_SECONDS            = 600; // 10 minutes
         }

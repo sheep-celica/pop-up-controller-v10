@@ -144,8 +144,6 @@ static void end_startup_lamp_test(unsigned long now)
         write_digital_led(led, st.steady_on);
     }
 
-    // Refresh from NVS right before scheduling to avoid stale runtime cache.
-    error_log_manager.load_error_log_entries();
     const uint32_t stored_error_count = error_log_manager.get_error_count();
     const uint32_t scheduled_blinks = (stored_error_count > 0u) ? (stored_error_count + 1u) : 0u;
     LOG(

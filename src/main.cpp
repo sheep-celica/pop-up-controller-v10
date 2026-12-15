@@ -118,6 +118,6 @@ void loop()
 
     update_bench_mode_led_indicator(now_ms);
     update_leds();
-    statistics_manager.update_runtime();
+    statistics_manager.update_runtime(are_pop_ups_idle_or_timed_out());
     update_commands();
 }

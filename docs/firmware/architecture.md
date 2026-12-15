@@ -47,6 +47,12 @@ OTA is streamed into the inactive application partition. While an update session
 
 ## Persistence
 
+The statistics manager updates movement counters in RAM. The first change starts a 30-second window shared by both motors. Later changes leave the deadline in place. Periodic movement and ten-minute runtime saves wait for both motors to be idle or locked out. Only changed movement fields are written. A failed field stays dirty for retry after five seconds. An unexpected loss of power can lose changes since the last save, including any time spent waiting for movement to finish. Normal sleep, power-off and reboot force a flush, including reboot after a verified web OTA update.
+
+Motor fault counts and error history save immediately. The 64 error slots occupy eight NVS blobs of eight records. Each group stores its latest sequence number and a validity mask. Startup reconstructs the ring from the available groups. A failed group write is retried on the next fault or controlled power transition.
+
+On upgrade, the legacy history remains authoritative until the new groups have been read back, verified and marked complete. A failed migration retains legacy storage and retries at the next boot. Downgrading to firmware that only understands the legacy format will hide migrated history.
+
 Persistent state is intentionally owned by the relevant service rather than by command or portal code. NVS includes settings, calibration, timing tables, statistics, error history, diagnostic results, manufacturing data, remote pairing, power configuration, and Wi-Fi identity/configuration.
 
 Reset behavior is not uniform: shipment finalization clears statistics, errors, diagnostics, customer configuration, and learned timing, then records manufacturing identity, electrical calibration, paired remote identity, and provisioned Wi-Fi credentials in a dedicated factory NVS partition. Factory reset preserves the current lifetime statistics, erases operational NVS, restores the shipment baseline, and then restores those statistics. The service-only full NVS erase clears both operational data and the factory partition. Destructive erase flows must restart directly with `ESP.restart()` because normal reboot and power helpers save state before exiting.

@@ -1624,6 +1624,7 @@ namespace
 
     void handle_firmware_upload()
     {
+        if (s_reboot_pending) return;
         HTTPUpload& upload = s_http.upload();
         if (upload.status == UPLOAD_FILE_START)
         {
@@ -1676,6 +1677,10 @@ namespace
     void finish_firmware_upload()
     {
         s_http.sendHeader("Cache-Control", "no-store");
+        if (s_reboot_pending) {
+            s_http.send(409, "text/plain", "reboot pending");
+            return;
+        }
         if (!s_upload_succeeded)
         {
             s_http.send(400, "text/plain", s_upload_error[0] ? s_upload_error : "firmware upload failed");
@@ -1686,7 +1691,7 @@ namespace
 
     void request_update_reboot()
     {
-        if (!s_upload_succeeded || s_updater.active())
+        if (s_reboot_pending || !s_upload_succeeded || s_updater.active())
         {
             s_http.send(409, "text/plain", "no verified firmware update is ready");
             return;
@@ -1809,8 +1814,7 @@ void PortalServer::process()
     if (s_reboot_pending && now_ms - s_reboot_requested_ms >= 500U)
     {
         LOG("Restarting into verified web firmware update.");
-        Serial.flush();
-        ESP.restart();
+        reboot_controller();
     }
 #endif
 }

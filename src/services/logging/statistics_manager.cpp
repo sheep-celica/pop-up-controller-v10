@@ -1,7 +1,7 @@
 #include "services/logging/statistics_manager.h"
 #include <Arduino.h>
 #include <limits>
-#include "helpers/pop_up.h"
+#include "types/pop_up_id.h"
 #include "config.h"
 #include "services/logging/logging.h"
 
@@ -43,6 +43,8 @@ void StatisticsManager::initialize()
     preferences_.begin(config::utilities::STATISTICAL_LOG_NAMESPACE, false);
     load_counters();
     runtime_last_ms_ = millis();
+    dirty_ = 0;
+    retry_pending_ = false;
     runtime_remainder_ms_ = 0;
     runtime_unsaved_seconds_ = 0;
     runtime_dirty_ = false;
@@ -67,21 +69,21 @@ void StatisticsManager::record_pop_up_cycle(PopUpId pop_up_id, uint32_t move_tim
     {
         case PopUpId::RH:
             ++counters_.rh_pop_up_cycles;
+            mark_movement_dirty(RhCycles);
             break;
 
         case PopUpId::LH:
             ++counters_.lh_pop_up_cycles;
+            mark_movement_dirty(LhCycles);
             break;
     }
 
     add_pop_up_move_time(pop_up_id, move_time_ms);
-    save_pop_up_counters();
 }
 
 void StatisticsManager::record_pop_up_move_time(PopUpId pop_up_id, uint32_t move_time_ms)
 {
     add_pop_up_move_time(pop_up_id, move_time_ms);
-    save_pop_up_counters();
 }
 
 void StatisticsManager::record_pop_up_error(PopUpId pop_up_id)
@@ -90,14 +92,16 @@ void StatisticsManager::record_pop_up_error(PopUpId pop_up_id)
     {
         case PopUpId::RH:
             ++counters_.rh_pop_up_error_count;
+            dirty_ |= RhErrors;
             break;
 
         case PopUpId::LH:
             ++counters_.lh_pop_up_error_count;
+            dirty_ |= LhErrors;
             break;
     }
 
-    save_pop_up_counters();
+    save_motor_fields(Errors);
 }
 
 void StatisticsManager::record_rh_button_press()
@@ -138,7 +142,7 @@ void StatisticsManager::record_remote_input_press(uint8_t remote_index_1_to_4)
     mark_deferred_dirty();
 }
 
-void StatisticsManager::update_runtime()
+void StatisticsManager::update_runtime(bool motors_idle)
 {
     if (!initialized_) {
         return;
@@ -152,23 +156,26 @@ void StatisticsManager::update_runtime()
     const uint32_t delta_seconds = accumulated_ms / 1000u;
     runtime_remainder_ms_ = static_cast<uint16_t>(accumulated_ms % 1000u);
 
-    if (delta_seconds == 0) {
-        return;
+    if (delta_seconds != 0) {
+        const uint32_t max_u32 = std::numeric_limits<uint32_t>::max();
+        const uint32_t remaining = max_u32 - counters_.total_run_time_s;
+        counters_.total_run_time_s += (delta_seconds > remaining) ? remaining : delta_seconds;
+
+        const uint32_t unsaved_remaining = max_u32 - runtime_unsaved_seconds_;
+        runtime_unsaved_seconds_ += (delta_seconds > unsaved_remaining) ? unsaved_remaining : delta_seconds;
+
+        runtime_dirty_ = true;
     }
 
-    const uint32_t max_u32 = std::numeric_limits<uint32_t>::max();
-    const uint32_t remaining = max_u32 - counters_.total_run_time_s;
-    counters_.total_run_time_s += (delta_seconds > remaining) ? remaining : delta_seconds;
-
-    const uint32_t unsaved_remaining = max_u32 - runtime_unsaved_seconds_;
-    runtime_unsaved_seconds_ += (delta_seconds > unsaved_remaining) ? unsaved_remaining : delta_seconds;
-
-    runtime_dirty_ = true;
-
-    if (runtime_unsaved_seconds_ >= config::utilities::statistics::RUNTIME_FLUSH_SECONDS)
-    {
-        save_runtime_counter();
+    using namespace config::utilities::statistics;
+    if (!motors_idle) return;
+    if (retry_pending_ && now_ms - failed_at_ms_ < RETRY_MS) return;
+    retry_pending_ = false;
+    if ((dirty_ & Movement) && now_ms - dirty_since_ms_ >= MOTOR_STATS_FLUSH_MS) {
+        save_motor_fields(Movement);
     }
+    if (dirty_ & Errors) save_motor_fields(Errors);
+    if (runtime_unsaved_seconds_ >= RUNTIME_FLUSH_SECONDS) save_runtime_counter();
 }
 
 bool StatisticsManager::clear_all_statistics()
@@ -185,6 +192,8 @@ bool StatisticsManager::clear_all_statistics()
     deferred_dirty_ = false;
     runtime_dirty_ = false;
     runtime_unsaved_seconds_ = 0;
+    dirty_ = 0;
+    retry_pending_ = false;
     runtime_remainder_ms_ = 0;
     runtime_last_ms_ = millis();
 
@@ -221,6 +230,8 @@ bool StatisticsManager::restore_after_nvs_erase(const StatisticsCounters& counte
     deferred_dirty_ = false;
     runtime_dirty_ = false;
     runtime_unsaved_seconds_ = 0;
+    dirty_ = 0;
+    retry_pending_ = false;
     runtime_remainder_ms_ = 0;
     runtime_last_ms_ = millis();
     initialized_ = saved;
@@ -299,18 +310,33 @@ void StatisticsManager::save_boot_count()
     preferences_.putUInt(KEY_BOOT, counters_.boot_count);
 }
 
-void StatisticsManager::save_pop_up_counters()
+void StatisticsManager::mark_movement_dirty(Dirty field)
 {
-    if (!initialized_) {
-        return;
-    }
+    if (!(dirty_ & Movement)) dirty_since_ms_ = millis();
+    dirty_ |= field;
+}
 
-    preferences_.putUInt(KEY_RH_CYC, counters_.rh_pop_up_cycles);
-    preferences_.putUInt(KEY_LH_CYC, counters_.lh_pop_up_cycles);
-    preferences_.putUInt(KEY_RH_MVM, counters_.rh_pop_up_move_time_ms);
-    preferences_.putUInt(KEY_LH_MVM, counters_.lh_pop_up_move_time_ms);
-    preferences_.putUInt(KEY_RH_ERR, counters_.rh_pop_up_error_count);
-    preferences_.putUInt(KEY_LH_ERR, counters_.lh_pop_up_error_count);
+void StatisticsManager::schedule_retry(const char* key)
+{
+    retry_pending_ = true;
+    failed_at_ms_ = millis();
+    Serial.printf("Failed to save statistics key %s.\n", key);
+}
+
+void StatisticsManager::save_motor_fields(uint8_t fields)
+{
+    if (!initialized_) return;
+    auto save = [&](Dirty field, const char* key, uint32_t value) {
+        if (!(fields & dirty_ & field)) return;
+        if (preferences_.putUInt(key, value) == sizeof(value)) dirty_ &= ~field;
+        else schedule_retry(key);
+    };
+    save(RhCycles, KEY_RH_CYC, counters_.rh_pop_up_cycles);
+    save(LhCycles, KEY_LH_CYC, counters_.lh_pop_up_cycles);
+    save(RhTime, KEY_RH_MVM, counters_.rh_pop_up_move_time_ms);
+    save(LhTime, KEY_LH_MVM, counters_.lh_pop_up_move_time_ms);
+    save(RhErrors, KEY_RH_ERR, counters_.rh_pop_up_error_count);
+    save(LhErrors, KEY_LH_ERR, counters_.lh_pop_up_error_count);
 }
 
 void StatisticsManager::save_runtime_counter()
@@ -319,7 +345,10 @@ void StatisticsManager::save_runtime_counter()
         return;
     }
 
-    preferences_.putUInt(KEY_RUN_S, counters_.total_run_time_s);
+    if (preferences_.putUInt(KEY_RUN_S, counters_.total_run_time_s) != sizeof(uint32_t)) {
+        schedule_retry(KEY_RUN_S);
+        return;
+    }
     runtime_dirty_ = false;
     runtime_unsaved_seconds_ = 0;
 }
@@ -348,6 +377,7 @@ void StatisticsManager::save_deferred_counters()
         return;
     }
 
+    save_motor_fields(Movement | Errors);
     save_runtime_counter();
     save_input_counters();
 }
@@ -359,22 +389,9 @@ void StatisticsManager::mark_deferred_dirty()
 
 void StatisticsManager::add_pop_up_move_time(PopUpId pop_up_id, uint32_t move_time_ms)
 {
-    const uint32_t max_u32 = std::numeric_limits<uint32_t>::max();
-
-    switch (pop_up_id)
-    {
-        case PopUpId::RH:
-            counters_.rh_pop_up_move_time_ms +=
-                (move_time_ms > (max_u32 - counters_.rh_pop_up_move_time_ms))
-                    ? (max_u32 - counters_.rh_pop_up_move_time_ms)
-                    : move_time_ms;
-            break;
-
-        case PopUpId::LH:
-            counters_.lh_pop_up_move_time_ms +=
-                (move_time_ms > (max_u32 - counters_.lh_pop_up_move_time_ms))
-                    ? (max_u32 - counters_.lh_pop_up_move_time_ms)
-                    : move_time_ms;
-            break;
-    }
+    const bool rh = pop_up_id == PopUpId::RH;
+    uint32_t& total = rh ? counters_.rh_pop_up_move_time_ms : counters_.lh_pop_up_move_time_ms;
+    if (!move_time_ms || total == UINT32_MAX) return;
+    total += move_time_ms > UINT32_MAX - total ? UINT32_MAX - total : move_time_ms;
+    mark_movement_dirty(rh ? RhTime : LhTime);
 }

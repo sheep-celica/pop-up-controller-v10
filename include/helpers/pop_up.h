@@ -4,14 +4,8 @@
 #include <Arduino.h>
 #include "services/pop_up_control/pop_up_timing_calibration.h"
 #include "types/pop_up_state.h"
+#include "types/pop_up_id.h"
 #include "helpers/pop_up_motor.h"
-
-
-enum class PopUpId : uint8_t
-{
-    RH,
-    LH
-};
 
 static const char* timing_calibration_namespace(PopUpId id)
 {

@@ -230,6 +230,7 @@ namespace {
     void save_runtime_state_before_power_transition()
     {
         statistics_manager.flush_deferred_counters();
+        error_log_manager.flush_pending();
         save_pop_up_timing_calibrations_before_power_off();
 
         if (save_sleepy_eye_mode_state()) {

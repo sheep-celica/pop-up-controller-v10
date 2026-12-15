@@ -12,8 +12,7 @@ public:
     // Initialize NVS preferences (must be called from setup(), not global init)
     void initialize();
 
-    void load_error_log_entries();
-    void save_error_log_entries();
+    void flush_pending();
 
     void add_error_log_entry(const ErrorLog& log);
     void print_error_log_entries() const;
@@ -27,7 +26,13 @@ private:
     Preferences& preferences_;
 
     ErrorLog logs_[MAX_LOGS];
-    uint8_t write_index_;
+    uint32_t next_sequence_ = 0;
+    uint64_t valid_ = 0;
+    uint8_t pending_ = 0;
+    bool legacy_ = false;
+    void load_error_log_entries();
+    bool save_group(uint8_t group, bool verify);
+    bool migrate_legacy();
     uint8_t count_;
 
     void reset_runtime_state();

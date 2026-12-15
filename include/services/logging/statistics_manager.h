@@ -49,7 +49,7 @@ public:
     void record_bh_button_press();
     void record_toggle_button_press();
     void record_remote_input_press(uint8_t remote_index_1_to_4);
-    void update_runtime();
+    void update_runtime(bool motors_idle);
 
     bool clear_all_statistics();
     // Reopens the statistics namespace and restores a snapshot after a full
@@ -72,7 +72,18 @@ private:
 
     void load_counters();
     void save_boot_count();
-    void save_pop_up_counters();
+    enum Dirty : uint8_t {
+        RhCycles = 1, LhCycles = 2, RhTime = 4, LhTime = 8,
+        RhErrors = 16, LhErrors = 32, Movement = RhCycles | LhCycles | RhTime | LhTime,
+        Errors = RhErrors | LhErrors
+    };
+    uint8_t dirty_ = 0;
+    uint32_t dirty_since_ms_ = 0;
+    bool retry_pending_ = false;
+    uint32_t failed_at_ms_ = 0;
+    void mark_movement_dirty(Dirty field);
+    void save_motor_fields(uint8_t fields);
+    void schedule_retry(const char* key);
     void save_runtime_counter();
     void save_input_counters();
     void save_deferred_counters();

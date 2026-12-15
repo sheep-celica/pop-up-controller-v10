@@ -1,5 +1,8 @@
 # Changes Since Last Release
 
+- Motor cycles and movement times now save 30 seconds after the first unsaved change, once both motors are idle. Sleep, power-off and reboot save pending changes early. Verified web OTA updates now use the same reboot path.
+- Faults still save immediately. Each new fault updates one group of eight records in the 64-entry history. The first boot after upgrade migrates existing history. Older firmware cannot read the grouped format.
+
 - Portal subpages now use consistent spacing around the back arrow and parent link, with the current page name in white.
 
 - Grouped the Configuration overview into Behavior & inputs and Controller settings, with compact links and a separate Reset to default settings row.
