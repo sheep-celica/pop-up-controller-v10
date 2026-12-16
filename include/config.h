@@ -14,9 +14,12 @@ namespace config
     }
 #endif
 
+    constexpr uint32_t REMOTE_BUTTON_RELEASE_GAP_MS = 250;
+
     // --------- Pop-up configuration ---------- 
     namespace pop_up
     {
+        constexpr uint8_t  MAX_QUEUED_WINKS                = 2;
         constexpr uint32_t TIMEOUT_MS                       = 2500;
         constexpr uint32_t TIMEOUT_MIN_MS                   = 1000;
         constexpr uint32_t TIMEOUT_MAX_MS                   = 5000;

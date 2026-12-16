@@ -124,8 +124,8 @@ namespace {
     uint32_t s_max_frame_processing_us = 0;
     uint64_t s_total_frame_processing_us = 0;
     uint32_t s_timed_frame_count = 0;
-    uint8_t s_last_toggle_button_code = 0;
-    uint32_t s_last_toggle_button_frame_ms = 0;
+    uint8_t s_last_button_code = 0;
+    uint32_t s_last_button_frame_ms = 0;
     PairLedMode s_pair_led_mode = PairLedMode::Off;
     uint32_t s_pairing_deadline_ms = 0;
     uint32_t s_pair_led_changed_ms = 0;
@@ -770,19 +770,13 @@ void update_remote_module()
             // including when re-pairing the already stored transmitter.
             if (paired && s_pair_led_mode != PairLedMode::Pairing) {
                 const uint8_t physical_button = physical_button_for_code(button_code);
-                // Wink buttons may repeat while held. The mode-toggle button is
-                // edge-like so a held key cannot flip the setting every frame.
-                if (physical_button != 4 ||
-                    s_last_toggle_button_code != button_code ||
-                    static_cast<uint32_t>(now_ms - s_last_toggle_button_frame_ms) > 250u) {
+                // A held transmitter sends multiple frames for a single press.
+                if (s_last_button_code != button_code ||
+                    static_cast<uint32_t>(now_ms - s_last_button_frame_ms) > config::REMOTE_BUTTON_RELEASE_GAP_MS) {
                     s_pending_physical_button = physical_button;
                 }
-                if (physical_button == 4) {
-                    s_last_toggle_button_code = button_code;
-                    s_last_toggle_button_frame_ms = now_ms;
-                } else {
-                    s_last_toggle_button_code = 0;
-                }
+                s_last_button_code = button_code;
+                s_last_button_frame_ms = now_ms;
             }
             const bool indication_due = !s_frame_indication_has_run ||
                 static_cast<uint32_t>(now_ms - s_last_frame_indication_ms) >=

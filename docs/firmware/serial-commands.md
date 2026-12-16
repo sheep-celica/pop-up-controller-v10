@@ -43,7 +43,7 @@ The diagnostic build waits two seconds before starting Wi-Fi in bench mode. Afte
 
 ## Motion And Interactive Control
 
-- `wink <rh|lh|both>`: winks the selected pop-up or both pop-ups
+- `wink <rh|lh|both>`: winks the selected pop-up or both pop-ups. During a wink, each side accepts up to two additional winks. The sides run independently. If one side is full, a request for both still adds a wink to the other side when possible.
 - `toggle <both>`: toggles both pop-ups between up and down
 - `toggleSleepyEyeMode`: toggles sleepy-eye mode on or off
 - `forceSleep`: immediately enters deep sleep on boards that support it, such as Revision E. Unsupported boards reject the command.

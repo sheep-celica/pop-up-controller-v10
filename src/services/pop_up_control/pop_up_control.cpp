@@ -1,6 +1,7 @@
 #include "services/pop_up_control/pop_up_control.h"
 #include "services/logging/logging.h"
 #include "services/inputs/logic/light_switch_up.h"
+#include "services/inputs/light_switch_service.h"
 #include "services/inputs/types/sleepy_position_knob.h"
 #include "services/io/leds.h"
 #include "services/io/motors.h"
@@ -205,6 +206,15 @@ Update the pop-ups while active, plus a short startup force-poll window.
 */
 {
     update_motors();
+
+    const auto light_switch = get_light_switch_state();
+    static auto previous_switch = light_switch;
+    if (light_switch != previous_switch || diagnostics_active())
+    {
+        RH_POP_UP.clear_pending_winks();
+        LH_POP_UP.clear_pending_winks();
+    }
+    previous_switch = light_switch;
 
     const bool force_polling_active = millis() < config::pop_up::FORCE_POLL_PERIOD_MS;
 

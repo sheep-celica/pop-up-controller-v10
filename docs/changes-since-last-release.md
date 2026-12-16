@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- All boards now queue up to two extra winks per headlight from buttons, remotes and the serial command. During a BOTH wink, pressing RH, BOTH, BOTH schedules two more winks on each side. Each headlight starts its next wink independently. Revision F filters repeated radio frames from held wink buttons.
+
 - The regular Revision E ESP32 diagnostic build logs boot partitions and radio startup, delays bench Wi-Fi by two seconds, and suspends it after a bench brownout reset. Use `benchWifi status`, `benchWifi resume` and `benchWifi app0` for the same-image slot comparison.
 
 - Revision E can select Potentiometer or Software independently for RH sleepy-eye alignment and LED brightness. Both selectors reuse the responsive Power page dropdown and default to the physical control. While idle, the portal displays physical readings on disabled sliders. Saved software values remain available when switching back. LH alignment stays adjustable in software.

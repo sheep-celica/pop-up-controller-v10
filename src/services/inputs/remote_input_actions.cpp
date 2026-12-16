@@ -90,26 +90,16 @@ void trigger_remote_input_action(uint8_t input)
         case RemoteInputAction::NONE:
             break;
         case RemoteInputAction::WINK_RH:
-            if (RH_POP_UP.get_target() != PopUpState::IDLE) break;
-            statistics_manager.record_remote_input_press(input);
-            LOG("Winking RH Pop-up - Remote");
-            RH_POP_UP.wink_pop_up();
+            if (RH_POP_UP.wink_pop_up()) statistics_manager.record_remote_input_press(input);
             break;
         case RemoteInputAction::WINK_LH:
-            if (LH_POP_UP.get_target() != PopUpState::IDLE) break;
-            statistics_manager.record_remote_input_press(input);
-            LOG("Winking LH Pop-up - Remote");
-            LH_POP_UP.wink_pop_up();
+            if (LH_POP_UP.wink_pop_up()) statistics_manager.record_remote_input_press(input);
             break;
         case RemoteInputAction::WINK_BOTH:
         {
-            const bool wink_rh = RH_POP_UP.get_target() == PopUpState::IDLE;
-            const bool wink_lh = LH_POP_UP.get_target() == PopUpState::IDLE;
-            if (!wink_rh && !wink_lh) break;
-            statistics_manager.record_remote_input_press(input);
-            LOG("Winking Both Pop-ups - Remote");
-            if (wink_rh) RH_POP_UP.wink_pop_up();
-            if (wink_lh) LH_POP_UP.wink_pop_up();
+            const bool rh = RH_POP_UP.wink_pop_up();
+            const bool lh = LH_POP_UP.wink_pop_up();
+            if (rh || lh) statistics_manager.record_remote_input_press(input);
             break;
         }
         case RemoteInputAction::TOGGLE_SLEEPY_EYE:

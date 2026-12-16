@@ -2,6 +2,7 @@
 #define POP_UP_H
 
 #include <Arduino.h>
+#include "helpers/wink_queue.h"
 #include "services/pop_up_control/pop_up_timing_calibration.h"
 #include "types/pop_up_state.h"
 #include "types/pop_up_id.h"
@@ -88,9 +89,10 @@ public:
     void restore_sleepy_eye_mode(bool active);
 
     /**
-     * @brief winks the pop-up.
+     * @return true if a wink started or was queued.
      */
-    void wink_pop_up();
+    bool wink_pop_up();
+    void clear_pending_winks() { wink_queue_.clear(); }
 
     /**
      * @brief Get the current state of the pop-up
@@ -178,6 +180,7 @@ private:
     // Configuration
     PopUpMotor *motor;
     int sensing_pin;
+    WinkQueue wink_queue_;
     bool winking;
     bool auto_toggle_target;
     bool sleepy_eye_mode;
@@ -208,7 +211,8 @@ private:
     PopUpState _read_raw_state_once() const;
     void _log_not_initialized_once() const;
     void _start_pop_up();
-    void _stop_motor(bool timed_out);
+    enum class StopReason { Completed, Interrupted, Timeout };
+    void _stop_motor(StopReason reason);
     int _get_sleepy_eye_move_time();
     
 };

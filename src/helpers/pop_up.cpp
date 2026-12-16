@@ -100,7 +100,7 @@ void PopUp::set_target(PopUpState target)
           if (is_moving)
           {
               LOG("PopUp %s: Target reached while moving. Stopping motor to avoid runaway.", name());
-              _stop_motor(false);
+              _stop_motor(StopReason::Interrupted);
           }
 
           previous_target = target;
@@ -115,6 +115,7 @@ void PopUp::reset_timeout()
     motion_disabled_latched_ = false;
     current_target = PopUpState::IDLE;
     previous_target = PopUpState::IDLE;
+    clear_pending_winks();
     winking = false;
     auto_toggle_target = false;
     LOG("PopUp %s movement lockout cleared.", name());
@@ -146,6 +147,7 @@ void PopUp::latch_motion_disable(const char* reason)
 
     motor->coast();
     is_moving = false;
+    clear_pending_winks();
     winking = false;
     auto_toggle_target = false;
     motion_disabled_latched_ = true;
@@ -162,6 +164,7 @@ void PopUp::set_fault_pending(bool pending)
     }
 
     fault_pending_ = pending;
+    if (pending) clear_pending_winks();
     if (pending && is_moving)
     {
         motor->coast();
@@ -178,6 +181,7 @@ void PopUp::set_sleepy_eye_mode(bool active)
         return;
     }
 
+    clear_pending_winks();
     sleepy_eye_mode = active;
     reset_idle_time();
     if (sleepy_eye_mode)
@@ -191,12 +195,13 @@ void PopUp::stop_for_diagnostic_abort()
 {
     if (is_moving)
     {
-        _stop_motor(false);
+        _stop_motor(StopReason::Interrupted);
     }
     else if (!is_motion_locked_out())
     {
         current_target = PopUpState::IDLE;
     }
+    clear_pending_winks();
     winking = false;
     auto_toggle_target = false;
 }
@@ -211,32 +216,33 @@ void PopUp::restore_sleepy_eye_mode(bool active)
 
     sleepy_eye_mode = active;
     sleepy_eye_move_time = -1;
+    clear_pending_winks();
     winking = false;
     auto_toggle_target = false;
     previous_target = PopUpState::IDLE;
     current_target = PopUpState::IDLE;
 }
 
-void PopUp::wink_pop_up()
+bool PopUp::wink_pop_up()
 {
   if (!initialized_)
   {
     _log_not_initialized_once();
-    return;
+    return false;
   }
+  if (fault_pending_ || is_motion_locked_out()) return false;
+  if (current_target != PopUpState::IDLE) return winking && wink_queue_.enqueue();
 
-  if (current_target == PopUpState::IDLE)
-  {
-    PopUpState current_state = get_state();
-    PopUpState new_target = (current_state == PopUpState::DOWN) ? PopUpState::UP : PopUpState::DOWN;
-    
-    LOG("PopUp %s: Winking from state %d to %d", name(), static_cast<int>(current_state), static_cast<int>(new_target));
-    
-    winking = true;
-    auto_toggle_target = true;
+  PopUpState current_state = get_state();
+  PopUpState new_target = (current_state == PopUpState::DOWN) ? PopUpState::UP : PopUpState::DOWN;
 
-    set_target(new_target);
-  }
+  LOG("PopUp %s: Winking from state %d to %d", name(), static_cast<int>(current_state), static_cast<int>(new_target));
+
+  winking = true;
+  auto_toggle_target = true;
+
+  set_target(new_target);
+  return true;
 }
 
 void PopUp::update()
@@ -262,7 +268,7 @@ void PopUp::update()
       if (is_moving)
       {
           LOG("PopUp %s: Safety stop triggered (IDLE target while motor marked moving).", name());
-          _stop_motor(false);
+          _stop_motor(StopReason::Interrupted);
       }
 
       // Read the state even in IDLE for the first x ms upon start-up to "condition" the sensing circuits
@@ -297,7 +303,7 @@ void PopUp::update()
         if (movement_time >= sleepy_eye_move_time)
         {
             LOG("PopUp %s reached sleepy eye position of %d ms in %d ms", name(), sleepy_eye_move_time, movement_time);
-            _stop_motor(false);
+            _stop_motor(StopReason::Completed);
             reported_state_ = PopUpState::IN_BETWEEN;
         }
         return;
@@ -316,7 +322,7 @@ void PopUp::update()
 
       if (elapsed_time > timeout_ms_)  // Disable motor if position is not reached in reasonable time
       {
-          _stop_motor(true);
+          _stop_motor(StopReason::Timeout);
       }
     }
     else
@@ -358,7 +364,7 @@ void PopUp::update()
         return;
       }
 
-      _stop_motor(false);
+      _stop_motor(StopReason::Completed);
     }
 }
 
@@ -528,8 +534,11 @@ void PopUp::_start_pop_up()
     LOG("PopUp %s: Started motor. Target=%d", name(), static_cast<int>(current_target));
 }
 
-void PopUp::_stop_motor(bool timed_out)
+void PopUp::_stop_motor(StopReason stop_reason)
 {
+    const bool timed_out = stop_reason == StopReason::Timeout;
+    const bool completed = stop_reason == StopReason::Completed;
+    const bool repeat = completed && winking && wink_queue_.take();
     // Only log if motor was actually running (avoid logging when movement_start_time is invalid -1)
     if (is_moving && movement_start_time > 0)
     {
@@ -555,11 +564,13 @@ void PopUp::_stop_motor(bool timed_out)
     }
 
     is_moving = false;
+    if (!completed) clear_pending_winks();
     winking = false;
     PopUpState new_target = (timed_out) ? PopUpState::TIMEOUT : PopUpState::IDLE;
     previous_target = current_target;
     current_target = new_target;
     reset_idle_time();
+    if (repeat) wink_pop_up();
 }
 
 int PopUp::_get_sleepy_eye_move_time()
