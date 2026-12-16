@@ -8,6 +8,12 @@
 
 namespace config 
 {
+#ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
+    namespace wifi {
+        constexpr uint32_t BENCH_START_DELAY_MS = 2000;
+    }
+#endif
+
     // --------- Pop-up configuration ---------- 
     namespace pop_up
     {
@@ -107,6 +113,9 @@ namespace config
 
     namespace adjustments
     {
+        constexpr const char* LED_SOFTWARE_KEY = "led_software";
+        constexpr const char* RH_SOFTWARE_KEY = "rh_software";
+        constexpr uint32_t POT_SAMPLE_INTERVAL_MS = 500;
         constexpr uint8_t DEFAULT_ILLUMINATION_BRIGHTNESS_PERCENT = 100;
         constexpr uint8_t MIN_ILLUMINATION_BRIGHTNESS_PERCENT = 0;
         constexpr uint8_t MAX_ILLUMINATION_BRIGHTNESS_PERCENT = 100;

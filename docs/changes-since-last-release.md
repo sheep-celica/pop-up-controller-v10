@@ -1,5 +1,13 @@
 # Changes Since Last Release
 
+- The regular Revision E ESP32 diagnostic build logs boot partitions and radio startup, delays bench Wi-Fi by two seconds, and suspends it after a bench brownout reset. Use `benchWifi status`, `benchWifi resume` and `benchWifi app0` for the same-image slot comparison.
+
+- Revision E can select Potentiometer or Software independently for RH sleepy-eye alignment and LED brightness. Both selectors reuse the responsive Power page dropdown and default to the physical control. While idle, the portal displays physical readings on disabled sliders. Saved software values remain available when switching back. LH alignment stays adjustable in software.
+- Revision E Remote inputs shows the four-button transmitter and highlights recognized inputs, including buttons with no action assigned. Pair the transmitter on the external receiver.
+
+- Both Revision E targets now have experimental Wi-Fi portal and web OTA support with their existing partitions. The browser and Windows updater check the target board and chip. Install the first Wi-Fi build over USB.
+- Revision E diagnostics report ADS7138 initialization and optional PCF8574 detection. Remote button mapping remains available without CC1101 pairing controls. The status API reports free heap, minimum free heap and Wi-Fi task stack headroom.
+
 - Motor cycles and movement times now save 30 seconds after the first unsaved change, once both motors are idle. Sleep, power-off and reboot save pending changes early. Verified web OTA updates now use the same reboot path.
 - Faults still save immediately. Each new fault updates one group of eight records in the 64-entry history. The first boot after upgrade migrates existing history. Older firmware cannot read the grouped format.
 

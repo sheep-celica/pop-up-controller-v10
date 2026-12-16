@@ -71,6 +71,8 @@ namespace {
             static_cast<uint8_t>(brightness),
             static_cast<int16_t>(rh_offset),
             static_cast<int16_t>(lh_offset),
+            get_adjustments_configuration().led_software,
+            get_adjustments_configuration().rh_software,
         };
         if (!save_adjustments_configuration(value)) {
             LOG("writeAdjustments failed: could not persist configuration to NVS.");

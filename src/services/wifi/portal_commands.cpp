@@ -109,11 +109,22 @@ void process_portal_commands()
             case PortalCommandType::SET_LIGHT_SWITCH_DELAYS:
                 saved = set_light_switch_head_delay_ms(command.values32[0]) &&
                         set_light_switch_off_delay_ms(command.values32[1]); break;
-            case PortalCommandType::SET_ADJUSTMENTS:
-                saved = save_adjustments_configuration({
-                    command.values8[0],
-                    static_cast<int16_t>(static_cast<int32_t>(command.values32[0])),
-                    static_cast<int16_t>(static_cast<int32_t>(command.values32[1]))}); break;
+            case PortalCommandType::SET_ALIGNMENT:
+            case PortalCommandType::SET_BRIGHTNESS: {
+                auto settings = get_adjustments_configuration();
+                if (command.type == PortalCommandType::SET_ALIGNMENT) {
+                    settings.lh_sleepy_eye_offset_ms = static_cast<int16_t>(command.values32[1]);
+                    if (command.values8[1]) settings.rh_software = command.enabled;
+                    if (!command.values8[1] || command.enabled)
+                        settings.rh_sleepy_eye_offset_ms = static_cast<int16_t>(command.values32[0]);
+                } else {
+                    if (command.values8[1]) settings.led_software = command.enabled;
+                    if (!command.values8[1] || command.enabled)
+                        settings.illumination_brightness_percent = command.values8[0];
+                }
+                saved = save_adjustments_configuration(settings);
+                break;
+            }
             case PortalCommandType::SET_REMOTE_HEADLIGHTS:
                 saved = set_remote_inputs_with_headlights_allowed(command.enabled); break;
             case PortalCommandType::SET_REMOTE_MAPPING:
@@ -133,6 +144,10 @@ void process_portal_commands()
             case PortalCommandType::SET_STALL_PROTECTION:
                 saved = are_pop_ups_idle_or_timed_out() && save_motor_stall_protection_config({command.enabled, command.values_float[0], command.values32[0], command.values32[1]}); break;
             case PortalCommandType::SET_POWER_CONFIGURATION: {
+                if (!is_two_stage_remote_sleep_supported()) {
+                    saved = set_idle_time_to_power_off_seconds(command.values32[0]);
+                    break;
+                }
                 PowerConfiguration configuration{};
                 configuration.idle_timeout_s = command.values32[0];
                 configuration.initial_stage_duration_s = command.values32[1];

@@ -23,7 +23,7 @@ Bench mode still samples inputs and updates status, but it does not execute move
 
 Shared services should branch on capabilities such as `HAS_POWER_LATCH`, `HAS_DEEP_SLEEP_WAKE`, `HAS_FAULT_EXPANDER`, or `HAS_WIFI`. Revision checks belong only in low-level code that must select an incompatible concrete implementation.
 
-Supported build targets are documented in [Build and Flash](build-and-flash.md). Revision F ESP32-S3 is the only production target with Wi-Fi and web OTA enabled; the same public APIs compile as no-ops on targets without those capabilities.
+Supported build targets are documented in [Build and Flash](build-and-flash.md). Revision F ESP32-S3 and both experimental Revision E targets enable Wi-Fi and web OTA. The same public APIs compile as no-ops on other targets.
 
 ## Service Boundaries
 

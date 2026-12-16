@@ -440,7 +440,7 @@ void setup_io_expanders()
     internal_ads.setDigitalInput(   static_cast<uint8_t> (config::pins::internal_expander::DEBUG_BUTTON_PIN         ));
 
     // Beginning the IO expanders
-    internal_ads.begin();
+    s_local_expander_connected = internal_ads.begin();
 #endif
     setup_fault_expander();
 }

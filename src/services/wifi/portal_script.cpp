@@ -265,8 +265,14 @@ const char APP_JS[] = R"JS((function () {
 
   function remoteConfiguration(data) {
     var actions = data.remote_actions || [1, 2, 3, 4];
+    var mappings = '<div class="remote-mappings"><h3>Button assignments</h3>' + actions.map(function (action, index) { return remoteActionSelect(index, action); }).join("");
     var keys = "ABCD".split("").map(function (letter, index) { return '<span class="remote-key remote-key-' + (index + 1) + '" data-remote-key="' + (index + 1) + '">' + letter + '</span>'; }).join("");
-    return '<div class="remote-layout"><div class="remote-preview" aria-label="Four-button remote control"><div class="remote-body">' + keys + '<div class="remote-id">REMOTE ID<br><strong id="remote-id">Checking...</strong></div></div><div class="remote-state" id="remote-state">Checking receiver...</div><button class="button" id="pair-remote" type="button" disabled>Pair remote</button></div><div class="remote-mappings"><h3>Button assignments</h3>' + actions.map(function (action, index) { return remoteActionSelect(index, action); }).join("") +
+    var preview = '<div class="remote-layout"><div class="remote-preview" aria-label="Four-button remote control"><div class="remote-body">' + keys;
+    if (!data.remote_module_supported) {
+      return preview + '<div class="remote-id">Externally paired</div></div><div class="remote-state" id="remote-state">Checking receiver...</div></div>' + mappings +
+        '<section class="remote-signals"><h3>Signals</h3><div class="remote-signal-row"><span>Button activity</span><span class="remote-signal-indicator" id="remote-signal" role="status" aria-label="No remote signal"></span></div><p>Pair the transmitter on the external receiver. Only recognized button presses appear here.</p></section></div></div>';
+    }
+    return preview + '<div class="remote-id">REMOTE ID<br><strong id="remote-id">Checking...</strong></div></div><div class="remote-state" id="remote-state">Checking receiver...</div><button class="button" id="pair-remote" type="button" disabled>Pair remote</button></div>' + mappings +
       '<section class="remote-signals" aria-labelledby="remote-signals-title"><h3 id="remote-signals-title">Signals</h3><div class="remote-signal-row"><span>Remote signal presence</span><span class="remote-signal-indicator" id="remote-signal" role="status" aria-label="No remote signal"></span></div><p>If this section is active, but none of the buttons light up, it means that an unpaired remote is transmitting signal.</p></section></div></div>' +
       '<dialog id="pair-confirm"><h2>Pair a new remote?</h2><p>Mapping a new remote will clear the old remote mapping. Continue?</p><div class="dialog-actions"><button class="button ghost" data-pair-cancel type="button">Cancel</button><button class="button primary" data-pair-next type="button">Next</button></div></dialog>' +
       '<dialog id="pair-progress"><h2>Pairing remote</h2><p>Aim the remote at the controller and start holding any of its 4 buttons.</p><div class="pair-countdown"><strong id="pair-seconds">15</strong><span>seconds remaining</span></div></dialog>' +
@@ -296,6 +302,12 @@ const char APP_JS[] = R"JS((function () {
     return '<div class="timing-table-wrap"><table data-timing-side="' + side + '"><caption>' + title + '</caption><thead><tr><th>Voltage</th><th>Samples</th><th>Time to go down</th><th aria-label="Delete row"></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
 
+  function sourceSelector(software, label) {
+    if (software === undefined) return "";
+    return '<label class="power-parameter"><span class="power-setting-title">' + label + ' source</span><select name="source">' +
+      '<option value="pot">Potentiometer</option><option value="software"' + (software ? " selected" : "") + '>Software</option></select></label>';
+  }
+
   function popUpConfiguration(data) {
     var basics = checkbox("override_enabled", "Use fixed sleepy-eye position", data.sleepy_override_enabled, "Overrides the sleepy eye controls position switch.") + positionSelector(data.sleepy_override_position, !data.sleepy_override_enabled);
     function alignmentSlider(name, title, value) {
@@ -304,8 +316,8 @@ const char APP_JS[] = R"JS((function () {
         '<div class="adjustment-scale" aria-hidden="true"><span>Less open</span><span>Centered</span><span>More open</span></div></div>';
     }
     var alignment = '<section class="panel adjustments-panel popup-alignment-panel"><h2>Sleepy-eye alignment</h2><p>Fine-tune each pop-up if the two sides do not sit evenly. Changes apply the next time sleepy-eye mode moves the pop-ups.</p>' +
-      alignmentSlider("rh_offset_ms", "RH pop-up", data.rh_sleepy_eye_offset_ms) + alignmentSlider("lh_offset_ms", "LH pop-up", data.lh_sleepy_eye_offset_ms) +
-      '<div class="alignment-actions"><button class="button ghost" id="reset-alignment" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 12V5m0 7h7"/></svg>Center both</button></div><input name="brightness_percent" type="hidden" value="' + Number(data.illumination_brightness_percent) + '"></section>';
+      sourceSelector(data.rh_software, "RH offset") + alignmentSlider("rh_offset_ms", "RH pop-up", data.rh_sleepy_eye_offset_ms) + alignmentSlider("lh_offset_ms", "LH pop-up", data.lh_sleepy_eye_offset_ms) +
+      '<div class="alignment-actions"><button class="button ghost" id="reset-alignment" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 12V5m0 7h7"/></svg>Center both</button></div></section>';
     var advanced = '<section class="advanced-panel"><button class="advanced-heading" id="advanced-toggle" type="button" aria-expanded="false" aria-controls="advanced-body"><svg class="advanced-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span>Advanced</span><svg class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
       '<div class="advanced-body" id="advanced-body" hidden>' +
       input("head_delay_ms", "Stable HEAD delay", data.light_switch_head_delay_ms, "number", 100, 5000, 1, "Time the light-switch must remain in the HEAD position to be acknowledged.", "ms") +
@@ -331,8 +343,8 @@ const char APP_JS[] = R"JS((function () {
   }
 
   function adjustmentsConfiguration(data) {
-    var brightness = '<section class="panel adjustments-panel"><h2>Illumination</h2><div class="adjustment-row"><div class="adjustment-heading"><label for="brightness-percent">LED brightness</label><output id="brightness-output">' + Number(data.illumination_brightness_percent) + '%</output></div>' +
-      '<input class="adjustment-slider" id="brightness-percent" name="brightness_percent" type="range" min="0" max="100" step="1" value="' + Number(data.illumination_brightness_percent) + '"><div class="adjustment-scale" aria-hidden="true"><span>Off</span><span>Full</span></div></div><input name="rh_offset_ms" type="hidden" value="' + Number(data.rh_sleepy_eye_offset_ms || 0) + '"><input name="lh_offset_ms" type="hidden" value="' + Number(data.lh_sleepy_eye_offset_ms || 0) + '"></section>';
+    var brightness = '<section class="panel adjustments-panel"><h2>Illumination</h2>' + sourceSelector(data.led_software, "LED brightness") + '<div class="adjustment-row"><div class="adjustment-heading"><label for="brightness-percent">LED brightness</label><output id="brightness-output">' + Number(data.illumination_brightness_percent) + '%</output></div>' +
+      '<input class="adjustment-slider" id="brightness-percent" name="brightness_percent" type="range" min="0" max="100" step="1" value="' + Number(data.illumination_brightness_percent) + '"><div class="adjustment-scale" aria-hidden="true"><span>Off</span><span>Full</span></div></div></section>';
     return '<form id="configuration-form" class="config-form adjustments-form" data-action="adjustments">' + brightness + '<button class="button primary wide" type="submit">Save LED settings</button></form>';
   }
 
@@ -877,10 +889,50 @@ const char APP_JS[] = R"JS((function () {
         sync();
       });
       var resetAlignment = document.getElementById("reset-alignment");
+      var source = form.elements.source;
+      if (source) {
+        var controlled = brightnessSlider || form.elements.rh_offset_ms;
+        var reading = brightnessOutput || form.querySelector('[data-adjustment-output="rh_offset_ms"]');
+        var softwareValue = controlled.value;
+        function displayPot(data) {
+          if (!controlled.disabled) return;
+          if (!Number.isFinite(data[controlled.name])) {
+            reading.textContent = "Waiting for reading";
+            controlled.setAttribute("aria-valuetext", reading.textContent);
+            return;
+          }
+          controlled.value = data[controlled.name];
+          controlled.dispatchEvent(new Event("input"));
+        }
+        function pollPot() {
+          if (!controlled.disabled || pollingPot) return;
+          pollingPot = true;
+          request("/api/pots").then(displayPot).catch(function () { displayPot({}); }).then(function () {
+            pollingPot = false;
+            if (controlled.disabled) potTimer = window.setTimeout(pollPot, 500);
+          });
+        }
+        var potTimer, pollingPot = false;
+        function syncSource() {
+          window.clearTimeout(potTimer);
+          if (!controlled.disabled) softwareValue = controlled.value;
+          controlled.disabled = source.value === "pot";
+          if (resetAlignment) resetAlignment.lastChild.textContent = controlled.disabled ? "Center LH" : "Center both";
+          if (controlled.disabled) {
+            displayPot({});
+            pollPot();
+          } else {
+            controlled.value = softwareValue;
+            controlled.dispatchEvent(new Event("input"));
+          }
+        }
+        source.addEventListener("change", syncSource);
+        syncSource();
+      }
       if (resetAlignment) resetAlignment.addEventListener("click", function () {
-        form.elements.rh_offset_ms.value = "0";
+        if (!form.elements.rh_offset_ms.disabled) form.elements.rh_offset_ms.value = "0";
         form.elements.lh_offset_ms.value = "0";
-        form.elements.rh_offset_ms.dispatchEvent(new Event("input"));
+        if (!form.elements.rh_offset_ms.disabled) form.elements.rh_offset_ms.dispatchEvent(new Event("input"));
         form.elements.lh_offset_ms.dispatchEvent(new Event("input"));
       });
     }
@@ -1001,33 +1053,44 @@ const char APP_JS[] = R"JS((function () {
     var pairingBaseline = null;
     var latestPairingAttempt = null;
     var flashTimer = 0;
-    if (!pairButton) return;
-    pairButton.addEventListener("click", function () { confirm.showModal(); });
-    confirm.querySelector("[data-pair-cancel]").addEventListener("click", function () { confirm.close(); });
-    confirm.querySelector("[data-pair-next]").addEventListener("click", function () {
-      confirm.close();
-      pairingBaseline = latestPairingAttempt;
-      fetch("/api/remote/pair", { method: "POST", cache: "no-store" }).then(function (response) {
-        if (!response.ok) throw new Error("Remote receiver unavailable");
-        progress.showModal();
-      }).catch(function (error) { notice.hidden = false; notice.className = "notice"; notice.textContent = error.message; });
-    });
-    timeout.querySelector("[data-pair-ok]").addEventListener("click", function () { timeout.close(); });
-    progress.addEventListener("cancel", function (event) { event.preventDefault(); });
+    var presses = null;
+    if (pairButton) {
+      pairButton.addEventListener("click", function () { confirm.showModal(); });
+      confirm.querySelector("[data-pair-cancel]").addEventListener("click", function () { confirm.close(); });
+      confirm.querySelector("[data-pair-next]").addEventListener("click", function () {
+        confirm.close();
+        pairingBaseline = latestPairingAttempt;
+        fetch("/api/remote/pair", { method: "POST", cache: "no-store" }).then(function (response) {
+          if (!response.ok) throw new Error("Remote receiver unavailable");
+          progress.showModal();
+        }).catch(function (error) { notice.hidden = false; notice.className = "notice"; notice.textContent = error.message; });
+      });
+      timeout.querySelector("[data-pair-ok]").addEventListener("click", function () { timeout.close(); });
+      progress.addEventListener("cancel", function (event) { event.preventDefault(); });
+    }
 
-    function flash(button, paired) {
+    function flash(buttons) {
       window.clearTimeout(flashTimer);
       document.getElementById("remote-signal").classList.add("active");
       document.getElementById("remote-signal").setAttribute("aria-label", "Remote signal received");
-      document.querySelectorAll("[data-remote-key]").forEach(function (key) { key.classList.toggle("active", paired && Number(key.getAttribute("data-remote-key")) === button); });
+      document.querySelectorAll("[data-remote-key]").forEach(function (key) { key.classList.toggle("active", buttons.indexOf(Number(key.getAttribute("data-remote-key"))) !== -1); });
       flashTimer = window.setTimeout(function () { document.getElementById("remote-signal").classList.remove("active"); document.getElementById("remote-signal").setAttribute("aria-label", "No remote signal"); document.querySelectorAll("[data-remote-key]").forEach(function (key) { key.classList.remove("active"); }); }, 600);
     }
     function poll() {
       request("/api/remote").then(function (status) {
+        if (!pairButton) {
+          document.getElementById("remote-state").textContent = status.connected ? "Receiver connected" : "Receiver unavailable";
+          if (presses && status.connected) {
+            var changed = [1, 2, 3, 4].filter(function (button) { return status.presses[button - 1] !== presses[button - 1]; });
+            if (changed.length) flash(changed);
+          }
+          presses = status.presses;
+          return;
+        }
         pairButton.disabled = !status.connected || status.pairing_state === "waiting";
         document.getElementById("remote-state").textContent = status.connected ? (status.paired ? "Paired" : "No remote paired") : "Receiver unavailable";
         document.getElementById("remote-id").textContent = status.paired ? "0x" + Number(status.remote_id).toString(16).toUpperCase().padStart(5, "0") : "Not paired";
-        if (sequence !== null && status.frame_sequence !== sequence) flash(status.last_button, status.last_frame_paired && status.last_button >= 1 && status.last_button <= 4);
+        if (sequence !== null && status.frame_sequence !== sequence) flash(status.last_frame_paired ? [status.last_button] : []);
         sequence = status.frame_sequence;
         latestPairingAttempt = status.pairing_attempt;
         if (progress.open) {
@@ -1088,6 +1151,9 @@ const char APP_JS[] = R"JS((function () {
       fault("Motor driver", data.fault_expander_supported, data.fault_expander_connected, data.lh_motor_fault) +
       fault("Position sensing", data.fault_expander_supported, data.fault_expander_connected, data.lh_sense_fault) +
       check("State", data.lh_motion_locked_out ? "bad" : "good", data.lh_motion_locked_out ? "Firmware movement lockout active" : "No firmware movement lockout"));
+    if (data.external_expander_supported && !data.remote_module_supported) {
+      checks += check("Remote expander (PCF8574)", data.external_expander_connected ? "good" : "neutral", data.external_expander_connected ? "Responding" : "Not detected", data.external_expander_connected ? "Healthy" : "Optional");
+    }
     if (data.remote_module_supported) {
       checks += group("Remote module", data.remote_module_installed ?
         connected("Remote-module I/O (PCA9536)", true, data.remote_module_io_connected, "Responding") +

@@ -71,6 +71,7 @@ namespace
         bool ambient_supported = false;
         bool ambient_connected = false;
         bool ambient_read_ok = false;
+        bool external_expander_connected = false;
         bool local_expander_connected = false;
         bool fault_expander_connected = false;
         bool remote_module_io_connected = false;
@@ -655,6 +656,10 @@ namespace
         body += ",\"build_timestamp\":" + json_string(get_current_build_timestamp());
         body += ",\"board_name\":" + json_string(config::board::DISPLAY_NAME);
         body += ",\"board_id\":" + json_string(config::board::ID);
+        body += ",\"chip\":" + json_string(CONFIG_IDF_TARGET);
+        body += ",\"free_heap_bytes\":" + String(ESP.getFreeHeap());
+        body += ",\"min_free_heap_bytes\":" + String(ESP.getMinFreeHeap());
+        body += ",\"wifi_stack_min_free_bytes\":" + String(uxTaskGetStackHighWaterMark(nullptr));
         body += ",\"bench_mode\":" + String(bool_json(snapshot.bench_mode));
         body += ",\"light_switch\":" + json_string(light_switch_name(snapshot.light_switch));
         body += ",\"rh_state\":" + json_string(pop_up_state_name(snapshot.rh_state));
@@ -790,9 +795,9 @@ namespace
         body += ",\"power_latch\":" + String(bool_json(config::features::HAS_POWER_LATCH));
         body += ",\"deep_sleep_wake\":" + String(bool_json(config::features::HAS_DEEP_SLEEP_WAKE));
         body += ",\"external_remote_expander\":" + String(bool_json(config::features::HAS_EXTERNAL_REMOTE_EXPANDER));
-        body += ",\"external_remote_module\":" + String(bool_json(config::features::HAS_EXTERNAL_REMOTE_MODULE));
+        body += ",\"external_remote_module\":" + String(bool_json(is_remote_module_supported()));
         body += ",\"fault_expander\":" + String(bool_json(config::features::HAS_FAULT_EXPANDER));
-        body += ",\"local_io_expander\":" + String(bool_json(config::features::HAS_LOCAL_TCA6408A));
+        body += ",\"local_io_expander\":" + String(bool_json(config::features::HAS_LOCAL_IO_EXPANDER));
         body += ",\"modern_motor_driver\":" + String(bool_json(config::features::HAS_DRV8243_MOTOR_DRIVER));
         body += ",\"ambient_temperature_sensor\":" + String(bool_json(config::hardware::temperature::HAS_AMBIENT_SENSOR));
         body += ",\"hotspot_temperature_sensor\":" + String(bool_json(config::hardware::temperature::HAS_HOTSPOT_SENSOR)) + "}";
@@ -1229,11 +1234,13 @@ namespace
         body += ",\"ambient_supported\":" + String(bool_json(snapshot.ambient_supported));
         body += ",\"ambient_connected\":" + String(bool_json(snapshot.ambient_connected));
         body += ",\"ambient_read_ok\":" + String(bool_json(snapshot.ambient_read_ok));
-        body += ",\"local_expander_supported\":" + String(bool_json(config::features::HAS_LOCAL_TCA6408A));
+        body += ",\"external_expander_supported\":" + String(bool_json(config::features::HAS_EXTERNAL_REMOTE_EXPANDER));
+        body += ",\"external_expander_connected\":" + String(bool_json(snapshot.external_expander_connected));
+        body += ",\"local_expander_supported\":" + String(bool_json(config::features::HAS_LOCAL_IO_EXPANDER));
         body += ",\"local_expander_connected\":" + String(bool_json(snapshot.local_expander_connected));
         body += ",\"fault_expander_supported\":" + String(bool_json(config::features::HAS_FAULT_EXPANDER));
         body += ",\"fault_expander_connected\":" + String(bool_json(snapshot.fault_expander_connected));
-        body += ",\"remote_module_supported\":" + String(bool_json(config::features::HAS_EXTERNAL_REMOTE_MODULE));
+        body += ",\"remote_module_supported\":" + String(bool_json(is_remote_module_supported()));
         body += ",\"remote_module_installed\":" + String(bool_json(is_remote_module_installed()));
         body += ",\"remote_module_io_connected\":" + String(bool_json(snapshot.remote_module_io_connected));
         body += ",\"remote_module_radio_connected\":" + String(bool_json(snapshot.remote_module_radio_connected));
@@ -1252,6 +1259,7 @@ namespace
 
     void update_remote_module_installed()
     {
+        if (!is_remote_module_supported()) { s_http.send(409, "application/json", "{\"error\":\"Remote module unsupported\"}"); return; }
         if (!s_http.hasArg("installed")) {
             s_http.send(400, "application/json", "{\"error\":\"Missing installed value\"}");
             return;
@@ -1284,6 +1292,10 @@ namespace
         body += ",\"sleepy_override_enabled\":" + String(bool_json(is_sleepy_eye_position_override_enabled()));
         body += ",\"sleepy_override_position\":" + String(get_sleepy_eye_position_override());
         const AdjustmentsConfiguration adjustments = get_adjustments_configuration();
+#if POPUP_CONTROLLER_FEATURE_ADJUSTABLE_SOURCES
+        body += ",\"led_software\":" + String(bool_json(adjustments.led_software));
+        body += ",\"rh_software\":" + String(bool_json(adjustments.rh_software));
+#endif
         body += ",\"illumination_brightness_percent\":" + String(adjustments.illumination_brightness_percent);
         body += ",\"rh_sleepy_eye_offset_ms\":" + String(adjustments.rh_sleepy_eye_offset_ms);
         body += ",\"lh_sleepy_eye_offset_ms\":" + String(adjustments.lh_sleepy_eye_offset_ms);
@@ -1294,6 +1306,7 @@ namespace
         body += ",\"light_switch_off_delay_ms\":" + String(get_light_switch_off_delay_ms());
         body += ",\"remote_headlights\":" + String(bool_json(are_remote_inputs_with_headlights_allowed()));
         body += ",\"remote_mapping\":[" + String(mapping.remote_input_1) + "," + String(mapping.remote_input_2) + "," + String(mapping.remote_input_3) + "," + String(mapping.remote_input_4) + "]";
+        body += ",\"remote_module_supported\":" + String(bool_json(is_remote_module_supported()));
         body += ",\"remote_actions\":[" + String(static_cast<uint8_t>(action_mapping.actions[0])) + "," + String(static_cast<uint8_t>(action_mapping.actions[1])) + "," + String(static_cast<uint8_t>(action_mapping.actions[2])) + "," + String(static_cast<uint8_t>(action_mapping.actions[3])) + "]";
         body += ",\"illumination_reporting\":" + String(bool_json(is_illumination_fault_reporting_enabled()));
         body += ",\"stall_supported\":" + String(bool_json(stall_supported));
@@ -1378,13 +1391,19 @@ namespace
     {
         const String action = s_http.arg("action");
         PortalCommand command{};
+#if POPUP_CONTROLLER_FEATURE_ADJUSTABLE_SOURCES
+        const String source = s_http.arg("source");
+#else
+        const String source;
+#endif
+        if (source.length() && source != "pot" && source != "software") {
+            s_http.send(400, "application/json", "{\"error\":\"Invalid adjustment source\"}"); return;
+        }
         if (action == "sleepy")
         {
-            int brightness = 0;
             int rh_offset = 0;
             int lh_offset = 0;
-            if (!arg_int("brightness_percent", brightness) || !arg_int("rh_offset_ms", rh_offset) || !arg_int("lh_offset_ms", lh_offset) ||
-                brightness < 0 || brightness > 100 ||
+            if ((source != "pot" && !arg_int("rh_offset_ms", rh_offset)) || !arg_int("lh_offset_ms", lh_offset) ||
                 rh_offset < -config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS || rh_offset > config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS ||
                 lh_offset < -config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS || lh_offset > config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS) {
                 s_http.send(400, "application/json", "{\"error\":\"Alignment outside allowed range\"}"); return;
@@ -1410,8 +1429,9 @@ namespace
             command.values32[1] = off_delay_ms;
             if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
             command = {};
-            command.type = PortalCommandType::SET_ADJUSTMENTS;
-            command.values8[0] = static_cast<uint8_t>(brightness);
+            command.type = PortalCommandType::SET_ALIGNMENT;
+            command.values8[1] = source.length() != 0;
+            command.enabled = source == "software";
             command.values32[0] = static_cast<uint32_t>(static_cast<int32_t>(rh_offset));
             command.values32[1] = static_cast<uint32_t>(static_cast<int32_t>(lh_offset));
         }
@@ -1430,18 +1450,13 @@ namespace
         else if (action == "adjustments")
         {
             int brightness = 0;
-            int rh_offset = 0;
-            int lh_offset = 0;
-            if (!arg_int("brightness_percent", brightness) || !arg_int("rh_offset_ms", rh_offset) || !arg_int("lh_offset_ms", lh_offset) ||
-                brightness < 0 || brightness > 100 ||
-                rh_offset < -config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS || rh_offset > config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS ||
-                lh_offset < -config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS || lh_offset > config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS) {
-                s_http.send(400, "application/json", "{\"error\":\"Adjustment outside allowed range\"}"); return;
+            if (source != "pot" && (!arg_int("brightness_percent", brightness) || brightness < 0 || brightness > 100)) {
+                s_http.send(400, "application/json", "{\"error\":\"Invalid brightness\"}"); return;
             }
-            command.type = PortalCommandType::SET_ADJUSTMENTS;
+            command.type = PortalCommandType::SET_BRIGHTNESS;
             command.values8[0] = static_cast<uint8_t>(brightness);
-            command.values32[0] = static_cast<uint32_t>(static_cast<int32_t>(rh_offset));
-            command.values32[1] = static_cast<uint32_t>(static_cast<int32_t>(lh_offset));
+            command.values8[1] = source.length() != 0;
+            command.enabled = source == "software";
         }
         else if (action == "safety")
         {
@@ -1531,8 +1546,39 @@ namespace
         }
     }
 
+#if POPUP_CONTROLLER_FEATURE_ADJUSTABLE_SOURCES
+    struct PotSnapshot {
+        bool available = false;
+        int rh_ms = 0;
+        int brightness = 0;
+    };
+    PotSnapshot s_pots;
+    bool s_pots_requested = false;
+
+    void send_pots()
+    {
+        portENTER_CRITICAL(&s_snapshot_lock);
+        s_pots_requested = true;
+        const auto pots = s_pots;
+        portEXIT_CRITICAL(&s_snapshot_lock);
+        String body = "{}";
+        if (pots.available) body = "{\"rh_offset_ms\":" + String(pots.rh_ms) + ",\"brightness_percent\":" + String(pots.brightness) + "}";
+        s_http.send(200, "application/json", body);
+    }
+#endif
+
     void send_remote_status()
     {
+        if (!is_remote_module_supported()) {
+            String result = "{\"connected\":" + String(bool_json(copy_snapshot().external_expander_connected));
+            result += ",\"presses\":[";
+            for (uint8_t input = 1; input <= 4; ++input) {
+                if (input > 1) result += ",";
+                result += String(remote_input_press_count(input));
+            }
+            s_http.send(200, "application/json", result + "]}");
+            return;
+        }
         String body = "{";
         body += "\"supported\":" + String(bool_json(is_remote_module_supported()));
         body += ",\"connected\":" + String(bool_json(is_remote_module_connected()));
@@ -1724,6 +1770,9 @@ namespace
             s_http.on(path.c_str(), HTTP_GET, [page] { send_page(page); });
         }
         s_http.on("/api/status", HTTP_GET, send_status);
+#if POPUP_CONTROLLER_FEATURE_ADJUSTABLE_SOURCES
+        s_http.on("/api/pots", HTTP_GET, send_pots);
+#endif
         s_http.on("/api/statistics", HTTP_GET, send_statistics);
         s_http.on("/api/manufacturing", HTTP_GET, send_manufacturing);
         s_http.on("/api/errors", HTTP_GET, send_errors);
@@ -1822,6 +1871,29 @@ void PortalServer::process()
 void PortalServer::update_snapshot()
 {
     const uint32_t now_ms = millis();
+#if POPUP_CONTROLLER_FEATURE_ADJUSTABLE_SOURCES
+    // Keep ADS7138 transactions on the main task and out of active motion.
+    static uint32_t last_pot_check_ms = 0;
+    if (now_ms - last_pot_check_ms >= config::adjustments::POT_SAMPLE_INTERVAL_MS) {
+        last_pot_check_ms = now_ms;
+        portENTER_CRITICAL(&s_snapshot_lock);
+        const bool requested = s_pots_requested;
+        s_pots_requested = false;
+        portEXIT_CRITICAL(&s_snapshot_lock);
+        if (requested) {
+            PotSnapshot pots;
+            pots.available = is_local_expander_connected() &&
+                RH_POP_UP.get_target() == PopUpState::IDLE && LH_POP_UP.get_target() == PopUpState::IDLE;
+            if (pots.available) {
+                pots.rh_ms = read_rh_offset_pot_ms();
+                pots.brightness = lroundf(read_brightness_pot_volts() * 100.0f / 3.3f);
+            }
+            portENTER_CRITICAL(&s_snapshot_lock);
+            s_pots = pots;
+            portEXIT_CRITICAL(&s_snapshot_lock);
+        }
+    }
+#endif
     if (s_last_snapshot_ms != 0 && now_ms - s_last_snapshot_ms < 3000U) return;
 
     PortalSnapshot next;
@@ -1846,6 +1918,7 @@ void PortalServer::update_snapshot()
     next.ambient_supported = ambient_reading.supported;
     next.ambient_connected = ambient_reading.connected;
     next.ambient_read_ok = ambient_reading.read_ok;
+    next.external_expander_connected = is_external_expander_connected();
     next.local_expander_connected = is_local_expander_connected();
     next.fault_expander_connected = is_fault_expander_connected();
     next.remote_module_io_connected = is_remote_module_io_connected();

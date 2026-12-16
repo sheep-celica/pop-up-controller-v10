@@ -126,7 +126,13 @@ The board ID is the app-facing selection key and should match the firmware's com
 
 ## Web Firmware Update
 
-Web firmware update is supported only by the production Revision F ESP32-S3 target. Updates can be installed in bench mode or while the controller is powered from the vehicle supply.
+Web firmware update is enabled on Revision F ESP32-S3 and experimentally on both Revision E variants. Install the first Wi-Fi build over USB with the matching board environment. Keep the existing partition table. For Revision E, verify operation on the bench before vehicle use.
+
+On Revision E, use **Configuration ? Pop-up behavior** and **Configuration ? LED settings** to select each source. Save the page to apply the choice. Both start in Potentiometer mode after a factory reset. Selecting Software restores the stored slider value. RH alignment applies on the next sleepy-eye movement. LED brightness updates while illumination is on and both motors are idle.
+
+For bench checks, read `/api/status` after opening Diagnostics and again after repeated page loads. Record `free_heap_bytes`, `min_free_heap_bytes` and `wifi_stack_min_free_bytes`. Check the local ADS7138, fault expander, optional PCF8574, both temperature readings and battery voltage. Verify input and motion timing with Wi-Fi traffic, sleep and wake, and a matching-board update with stable power.
+
+Updates can be installed in bench mode or while the controller is powered from the vehicle supply.
 
 1. Connect to the controller SoftAP and open `http://controller.local/firmware`.
 2. Select the normal multi-board release ZIP without extracting it.
@@ -147,9 +153,11 @@ python scripts/flash_firmware_wifi.py
 
 With no arguments, the script builds a fresh multi-board release bundle, finds and validates the controller through that adapter, selects the matching application image, uploads it without prompting, requests a reboot, and verifies the reported firmware version after restart. Use `--adapter`, `--bundle`, or `--address` only when overriding the local defaults.
 
-For the faster Revision F ESP32-S3 development workflow, build and flash only that board environment:
+To build and flash one target, choose the matching command below.
 
 ```powershell
+python scripts/flash_firmware_wifi.py --env pop-up-controller-v10-rev-e
+python scripts/flash_firmware_wifi.py --env pop-up-controller-v10-rev-e-esp32-s3
 python scripts/flash_firmware_wifi.py --env pop-up-controller-v10-rev-f-esp32-s3
 ```
 

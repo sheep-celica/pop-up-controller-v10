@@ -7,8 +7,9 @@
 
 #define POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER 1
 #define POPUP_CONTROLLER_BOARD_USES_FAULT_EXPANDER 1
-#define POPUP_CONTROLLER_FEATURE_WIFI 0
-#define POPUP_CONTROLLER_FEATURE_WEB_OTA 0
+#define POPUP_CONTROLLER_FEATURE_WIFI 1
+#define POPUP_CONTROLLER_FEATURE_ADJUSTABLE_SOURCES 1
+#define POPUP_CONTROLLER_FEATURE_WEB_OTA 1
 #define POPUP_CONTROLLER_FEATURE_DEBUG_BUTTON 1
 
 namespace config
@@ -29,6 +30,7 @@ namespace config
         constexpr bool HAS_DEEP_SLEEP_WAKE = true;
         constexpr bool HAS_EXTERNAL_REMOTE_EXPANDER = true;
         constexpr bool HAS_DRV8243_MOTOR_DRIVER = true;
+        constexpr bool HAS_LOCAL_IO_EXPANDER = true;
         constexpr bool HAS_FAULT_EXPANDER = true;
         constexpr bool HAS_SINGLE_TEMPERATURE_SENSOR = false;
         constexpr bool HAS_DUAL_TEMPERATURE_SENSORS = true;

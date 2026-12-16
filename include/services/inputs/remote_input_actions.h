@@ -21,6 +21,8 @@ RemoteInputActionMapping get_remote_input_action_mapping();
 bool set_remote_input_action_mapping(const RemoteInputActionMapping& mapping);
 bool reset_remote_input_action_mapping_to_defaults();
 
+uint32_t remote_input_press_count(uint8_t input_1_to_4);
+
 // Runs the configured action for remote input/button 1..4 (shown as A..D).
 void trigger_remote_input_action(uint8_t input_1_to_4);
 

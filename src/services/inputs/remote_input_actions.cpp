@@ -1,6 +1,7 @@
 #include "services/inputs/remote_input_actions.h"
 
 #include <Preferences.h>
+#include <atomic>
 
 #include "config.h"
 #include "services/diagnostics/diagnostics.h"
@@ -11,6 +12,7 @@
 #include "services/pop_up_control/pop_up_control.h"
 
 namespace {
+    std::atomic<uint32_t> s_button_presses[4]{};
     constexpr char kActionKeys[4][3] = {"a", "b", "c", "d"};
     Preferences s_preferences;
     bool s_loaded = false;
@@ -71,11 +73,18 @@ bool reset_remote_input_action_mapping_to_defaults()
     return set_remote_input_action_mapping(defaults);
 }
 
+uint32_t remote_input_press_count(uint8_t input)
+{
+    return input >= 1 && input <= 4 ? s_button_presses[input - 1].load() : 0;
+}
+
 void trigger_remote_input_action(uint8_t input)
 {
+    if (input < 1 || input > 4) return;
+    // Show recognized presses even when the action is disabled or inhibited.
+    ++s_button_presses[input - 1];
     if (diagnostics_active()) return;
     if (!is_light_switch_safely_off() && !are_remote_inputs_with_headlights_allowed()) return;
-    if (input < 1 || input > 4) return;
 
     switch (get_remote_input_action_mapping().actions[input - 1]) {
         case RemoteInputAction::NONE:

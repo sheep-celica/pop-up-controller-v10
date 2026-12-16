@@ -18,7 +18,11 @@ from urllib.parse import urlencode
 
 DEFAULT_ADAPTER = "Wi-Fi ESP32"
 DEFAULT_CONTROLLER_ADDRESS = "192.168.4.1"
-OTA_BOARD_ID = "pop-up-controller-v10-rev-f-esp32-s3"
+OTA_TARGETS = {
+    "pop-up-controller-v10-rev-e": "esp32",
+    "pop-up-controller-v10-rev-e-esp32-s3": "esp32s3",
+    "pop-up-controller-v10-rev-f-esp32-s3": "esp32s3",
+}
 
 
 def powershell_json(script):
@@ -149,6 +153,8 @@ def read_firmware(bundle_path, board_id):
         board = next((entry for entry in manifest.get("boards", []) if entry.get("board_id") == board_id), None)
         if not board:
             raise RuntimeError(f"Bundle contains no image for {board_id}")
+        if board_id not in OTA_TARGETS or board.get("chip") != OTA_TARGETS[board_id]:
+            raise RuntimeError(f"Incorrect firmware chip for {board_id}")
         application = board.get("application") or {}
         image_path = application.get("path")
         if not image_path:
@@ -277,7 +283,7 @@ def main():
     state = adapter_state(args.adapter)
     address, source_ip, controller = discover_controller(state, args.address, args.timeout)
     profile_name = controller.get("ssid")
-    if controller["board_id"] != OTA_BOARD_ID:
+    if controller["board_id"] not in OTA_TARGETS:
         raise RuntimeError(f"Wi-Fi update is not supported for {controller['board_id']}")
 
     manifest, board, firmware, digest = read_firmware(bundle_path, controller["board_id"])

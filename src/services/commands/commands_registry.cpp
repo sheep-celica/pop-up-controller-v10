@@ -5,6 +5,9 @@
 namespace {
     const CommandDefinition kCommands[] = {
         kHelpCommandDefinition,
+#ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
+        kBenchWifiCommandDefinition,
+#endif
         kPrintDiagnosticTestsCommandDefinition,
         kClearDiagnosticTestsCommandDefinition,
         kPrintStatisticalDataCommandDefinition,

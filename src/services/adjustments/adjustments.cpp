@@ -3,6 +3,7 @@
 #include <Preferences.h>
 
 #include "config.h"
+#include "services/io/io_expanders.h"
 
 namespace {
     constexpr const char* kIlluminationBrightnessKey = "illum_pct";
@@ -41,6 +42,10 @@ namespace {
         s_configuration.lh_sleepy_eye_offset_ms = s_preferences.getShort(
             kLhSleepyEyeOffsetKey,
             config::adjustments::DEFAULT_SLEEPY_EYE_OFFSET_MS);
+#if POPUP_CONTROLLER_FEATURE_ADJUSTABLE_SOURCES
+        s_configuration.led_software = s_preferences.getBool(config::adjustments::LED_SOFTWARE_KEY, false);
+        s_configuration.rh_software = s_preferences.getBool(config::adjustments::RH_SOFTWARE_KEY, false);
+#endif
         if (!is_valid_adjustments_configuration(s_configuration)) s_configuration = defaults();
         s_loaded = true;
     }
@@ -70,6 +75,12 @@ bool save_adjustments_configuration(const AdjustmentsConfiguration& configuratio
         s_preferences.putUChar(kIlluminationBrightnessKey, configuration.illumination_brightness_percent) == sizeof(uint8_t) &&
         s_preferences.putShort(kRhSleepyEyeOffsetKey, configuration.rh_sleepy_eye_offset_ms) == sizeof(int16_t) &&
         s_preferences.putShort(kLhSleepyEyeOffsetKey, configuration.lh_sleepy_eye_offset_ms) == sizeof(int16_t);
+#if POPUP_CONTROLLER_FEATURE_ADJUSTABLE_SOURCES
+    if (saved && configuration.led_software != s_configuration.led_software &&
+        !s_preferences.putBool(config::adjustments::LED_SOFTWARE_KEY, configuration.led_software)) return false;
+    if (saved && configuration.rh_software != s_configuration.rh_software &&
+        !s_preferences.putBool(config::adjustments::RH_SOFTWARE_KEY, configuration.rh_software)) return false;
+#endif
     if (saved) s_configuration = configuration;
     return saved;
 }
@@ -83,9 +94,23 @@ bool reset_adjustments_configuration_to_defaults()
     return true;
 }
 
+int16_t read_rh_offset_pot_ms()
+{
+    const float volts = internal_ads.readAnalogVolts(static_cast<uint8_t>(config::pins::internal_expander::POP_UP_OFFSET_POT_PIN));
+    const auto limit = config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS;
+    return static_cast<int16_t>((volts / 3.3f) * limit * 2 - limit);
+}
+
+float read_brightness_pot_volts()
+{
+    return internal_ads.readAnalogVolts(static_cast<uint8_t>(config::pins::internal_expander::LED_ADJUST_POT_PIN));
+}
+
 int16_t get_sleepy_eye_offset_ms(PopUpId pop_up_id)
 {
     ensure_loaded();
+    if (pop_up_id == PopUpId::RH && config::features::HAS_RH_POP_UP_OFFSET_POT && !s_configuration.rh_software)
+        return read_rh_offset_pot_ms();
     return pop_up_id == PopUpId::RH
         ? s_configuration.rh_sleepy_eye_offset_ms
         : s_configuration.lh_sleepy_eye_offset_ms;

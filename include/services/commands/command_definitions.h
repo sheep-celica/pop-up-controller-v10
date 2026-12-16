@@ -2,6 +2,9 @@
 
 #include "services/commands/command_definition.h"
 
+#ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
+extern const CommandDefinition kBenchWifiCommandDefinition;
+#endif
 extern const CommandDefinition kHelpCommandDefinition;
 extern const CommandDefinition kPrintDiagnosticTestsCommandDefinition;
 extern const CommandDefinition kClearDiagnosticTestsCommandDefinition;

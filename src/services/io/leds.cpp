@@ -80,8 +80,10 @@ static uint32_t read_illumination_pot_target_duty(float* out_volts, float* out_r
 #if POPUP_CONTROLLER_BOARD_USES_LOCAL_TCA6408A
     const float volts = get_adjustments_configuration().illumination_brightness_percent * 3.3f / 100.0f;
 #else
-    // Read potentiometer that adjusts LED brightness
-    const float volts = internal_ads.readAnalogVolts(static_cast<uint8_t>(config::pins::internal_expander::LED_ADJUST_POT_PIN));
+    const auto settings = get_adjustments_configuration();
+    const float volts = settings.led_software
+        ? settings.illumination_brightness_percent * 3.3f / 100.0f
+        : read_brightness_pot_volts();
 #endif
 
     // ADS default AVDD is 3.3V; clamp and compute ratio

@@ -4,6 +4,7 @@
 #include "services/logging/logging.h"
 #include "services/wifi/wifi_activation_policy.h"
 #include "services/wifi/wifi_identity.h"
+#include "services/wifi/bench_diagnostics.h"
 #include "services/wifi/portal_server.h"
 #include "services/wifi/portal_commands.h"
 
@@ -30,15 +31,29 @@ namespace
     {
         if (s_running) return true;
         WiFi.persistent(false);
+#ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
+        LOG("Initializing Wi-Fi radio.");
+        Serial.flush();
+#endif
         WiFi.mode(WIFI_AP);
+#ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
+        LOG("Wi-Fi AP mode result=%d.", int(WiFi.getMode()));
+#endif
         WiFi.setHostname(s_identity.hostname());
         const char* password = s_identity.password();
+#ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
+        LOG("Starting access point.");
+        Serial.flush();
+#endif
         if (!(password[0] ? WiFi.softAP(s_identity.ssid(), password) : WiFi.softAP(s_identity.ssid())))
         {
             WiFi.mode(WIFI_OFF);
             LOG("Wi-Fi SoftAP start failed.");
             return false;
         }
+#ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
+        LOG("Access point started. Starting portal.");
+#endif
         if (!s_portal.start(s_identity.hostname()))
         {
             WiFi.softAPdisconnect(true);
@@ -77,6 +92,9 @@ namespace
 void setup_wifi_service()
 {
 #if POPUP_CONTROLLER_FEATURE_WIFI
+#ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
+    setup_wifi_bench_diagnostics();
+#endif
     if (!s_identity.initialize()) return;
     if (!s_identity.wifi_enabled())
     {
@@ -105,7 +123,11 @@ void update_wifi_service(bool bench_mode,
                          LightSwitchState light_switch_state,
                          uint32_t light_switch_state_duration_ms)
 {
-    s_requested_on = s_policy.update(config::features::HAS_WIFI && s_identity.wifi_enabled(),
+    bool available = config::features::HAS_WIFI && s_identity.wifi_enabled();
+#ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
+    available = available && !wifi_bench_start_blocked();
+#endif
+    s_requested_on = s_policy.update(available,
                                      bench_mode,
                                      shipment_finalization,
                                      s_manufacturing_override,

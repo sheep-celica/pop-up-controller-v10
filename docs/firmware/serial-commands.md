@@ -11,6 +11,14 @@ In normal use, this interface is mainly there so the [Pop-up Controller V10 Appl
 - the interface is useful for diagnostics, configuration, and manufacturing/service tasks
 - `help` prints the currently registered command list
 
+## Temporary Revision E ESP32 bench diagnostics
+
+The diagnostic build waits two seconds before starting Wi-Fi in bench mode. After a brownout reset it keeps Wi-Fi suspended until explicitly resumed. These commands require bench mode and the `POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS` build flag.
+
+- `benchWifi status` prints reset reason, application slots, flash information, image size and heap usage.
+- `benchWifi resume` releases brownout suspension for this boot. The normal Wi-Fi settings still apply.
+- `benchWifi app0` selects the first application slot and reboots only when running from the second slot with matching application hashes and no pending or active OTA update.
+
 ## Information And Status
 
 - `help`: prints the full list of available commands
@@ -52,7 +60,7 @@ In normal use, this interface is mainly there so the [Pop-up Controller V10 Appl
 ## Runtime Configuration
 
 - `printAdjustments`: prints the saved illumination brightness and RH/LH sleepy-eye offsets
-- `writeAdjustments <brightness_percent> <rh_offset_ms> <lh_offset_ms>`: saves illumination brightness (`0..100`) and independent sleepy-eye alignment offsets (`-50..50`; negative is less open and positive is more open)
+- `writeAdjustments <brightness_percent> <rh_offset_ms> <lh_offset_ms>`: saves illumination brightness (`0..100`) and independent sleepy-eye alignment offsets (`-50..50`; negative is less open and positive is more open). On Revision E, this updates the stored software values without switching the source selected in the portal.
 
 - `printPopUpMinStatePersistMs`: prints the current pop-up state-persistence filter value
 - `writePopUpMinStatePersistMs <milliseconds>`: sets the pop-up state-persistence filter value

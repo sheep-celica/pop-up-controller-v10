@@ -30,6 +30,7 @@ constexpr bool HAS_DEEP_SLEEP_WAKE = true;
 constexpr bool HAS_EXTERNAL_REMOTE_EXPANDER = true;
 constexpr bool HAS_DRV8243_MOTOR_DRIVER = true; // Shared modern-driver service path.
 constexpr bool HAS_DRV8873_MOTOR_DRIVER = true;
+constexpr bool HAS_LOCAL_IO_EXPANDER = true;
 constexpr bool HAS_FAULT_EXPANDER = true;
 constexpr bool HAS_LOCAL_TCA6408A = true;
 constexpr bool HAS_NATIVE_BATTERY_ADC = true;

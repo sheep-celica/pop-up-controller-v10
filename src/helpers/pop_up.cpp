@@ -578,14 +578,7 @@ int PopUp::_get_sleepy_eye_move_time()
     float open_fraction = (knob_position + 1) / 8.0f;
 
     // Positive adjustment shortens the downward movement, leaving the pop-up more open.
-    int offset_ms = get_sleepy_eye_offset_ms(pop_up_id);
-    if (pop_up_id == PopUpId::RH && config::features::HAS_RH_POP_UP_OFFSET_POT)
-    {
-        // RH PopUp can have its offset adjusted by a potentiometer
-        const float volts = internal_ads.readAnalogVolts(static_cast<uint8_t>(config::pins::internal_expander::POP_UP_OFFSET_POT_PIN));
-        offset_ms = static_cast<int>((volts / 3.3f) * config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS * 2 - config::pop_up::SLEEPY_EYE_OFFSET_MAX_MS);
-        LOG("Potentiometer offset for RH has adjusted the travel time by %d ms", offset_ms);
-    }
+    const int offset_ms = get_sleepy_eye_offset_ms(pop_up_id);
 
     // Inverse-cosine timing formula
     // t = T/pi * acos(2x - 1)
