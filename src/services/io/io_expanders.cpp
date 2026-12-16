@@ -453,10 +453,19 @@ void update_external_expander_runtime_state()
     }
 
     const uint32_t now_ms = millis();
-    if (now_ms < s_next_external_expander_probe_ms)
+    // Sample connected receivers between presence probes so a short release
+    // between two presses is visible to the input debouncer.
+    static uint32_t last_sample_ms = 0;
+    if (static_cast<int32_t>(now_ms - s_next_external_expander_probe_ms) < 0)
     {
+        if (s_external_expander_connected && now_ms - last_sample_ms >= config::REMOTE_INPUT_SAMPLE_MS)
+        {
+            last_sample_ms = now_ms;
+            if (!refresh_external_expander_input_cache()) latch_external_expander_disconnect();
+        }
         return;
     }
+    last_sample_ms = now_ms;
 
     s_next_external_expander_probe_ms =
         now_ms + config::pins::external_expander::RUNTIME_PROBE_INTERVAL_MS;

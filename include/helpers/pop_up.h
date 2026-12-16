@@ -92,7 +92,7 @@ public:
      * @return true if a wink started or was queued.
      */
     bool wink_pop_up();
-    void clear_pending_winks() { wink_queue_.clear(); }
+    void clear_pending_winks();
 
     /**
      * @brief Get the current state of the pop-up
@@ -211,6 +211,7 @@ private:
     PopUpState _read_raw_state_once() const;
     void _log_not_initialized_once() const;
     void _start_pop_up();
+    void _finish_motion();
     enum class StopReason { Completed, Interrupted, Timeout };
     void _stop_motor(StopReason reason);
     int _get_sleepy_eye_move_time();

@@ -14,6 +14,8 @@ namespace config
     }
 #endif
 
+    constexpr uint32_t REMOTE_INPUT_SAMPLE_MS = 10;
+    constexpr uint32_t REMOTE_INPUT_DEBOUNCE_MS = 20;
     constexpr uint32_t REMOTE_BUTTON_RELEASE_GAP_MS = 250;
 
     // --------- Pop-up configuration ---------- 

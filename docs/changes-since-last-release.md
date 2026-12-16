@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- Wired buttons still react on release. The four external receiver inputs now trigger on the falling edge and use 10 ms sampling with 20 ms debounce to distinguish rapid taps. Queued winks keep the motor running through each confirmed return position and brake only after the final wink. Serial logs show queued, full, cancelled and started requests.
+
 - All boards now queue up to two extra winks per headlight from buttons, remotes and the serial command. During a BOTH wink, pressing RH, BOTH, BOTH schedules two more winks on each side. Each headlight starts its next wink independently. Revision F filters repeated radio frames from held wink buttons.
 
 - The regular Revision E ESP32 diagnostic build logs boot partitions and radio startup, delays bench Wi-Fi by two seconds, and suspends it after a bench brownout reset. Use `benchWifi status`, `benchWifi resume` and `benchWifi app0` for the same-image slot comparison.

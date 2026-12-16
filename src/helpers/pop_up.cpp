@@ -223,6 +223,13 @@ void PopUp::restore_sleepy_eye_mode(bool active)
     current_target = PopUpState::IDLE;
 }
 
+void PopUp::clear_pending_winks()
+{
+    if (!wink_queue_.pending()) return;
+    LOG("PopUp %s: Cancelled %u pending winks", name(), unsigned(wink_queue_.pending()));
+    wink_queue_.clear();
+}
+
 bool PopUp::wink_pop_up()
 {
   if (!initialized_)
@@ -231,10 +238,16 @@ bool PopUp::wink_pop_up()
     return false;
   }
   if (fault_pending_ || is_motion_locked_out()) return false;
-  if (current_target != PopUpState::IDLE) return winking && wink_queue_.enqueue();
+  if (current_target != PopUpState::IDLE)
+  {
+    if (!winking) return false;
+    const bool queued = wink_queue_.enqueue();
+    LOG("PopUp %s: %s (%u pending)", name(), queued ? "Wink queued" : "Queue full", unsigned(wink_queue_.pending()));
+    return queued;
+  }
 
-  PopUpState current_state = get_state();
-  PopUpState new_target = (current_state == PopUpState::DOWN) ? PopUpState::UP : PopUpState::DOWN;
+  const PopUpState current_state = get_state();
+  const PopUpState new_target = (current_state == PopUpState::DOWN) ? PopUpState::UP : PopUpState::DOWN;
 
   LOG("PopUp %s: Winking from state %d to %d", name(), static_cast<int>(current_state), static_cast<int>(new_target));
 
@@ -303,7 +316,7 @@ void PopUp::update()
         if (movement_time >= sleepy_eye_move_time)
         {
             LOG("PopUp %s reached sleepy eye position of %d ms in %d ms", name(), sleepy_eye_move_time, movement_time);
-            _stop_motor(StopReason::Completed);
+            _finish_motion();
             reported_state_ = PopUpState::IN_BETWEEN;
         }
         return;
@@ -364,7 +377,7 @@ void PopUp::update()
         return;
       }
 
-      _stop_motor(StopReason::Completed);
+      _finish_motion();
     }
 }
 
@@ -534,11 +547,33 @@ void PopUp::_start_pop_up()
     LOG("PopUp %s: Started motor. Target=%d", name(), static_cast<int>(current_target));
 }
 
+void PopUp::_finish_motion()
+{
+    if (!winking || !wink_queue_.take())
+    {
+        _stop_motor(StopReason::Completed);
+        return;
+    }
+
+    // Keep the driver running across the cycle boundary. Account for the
+    // return stroke once and give the next stroke its own timeout window.
+    const uint32_t now = millis();
+    if (is_moving)
+    {
+        statistics_manager.record_pop_up_cycle(pop_up_id, now - movement_start_time);
+    }
+    previous_target = current_target;
+    current_target = previous_target == PopUpState::DOWN ? PopUpState::UP : PopUpState::DOWN;
+    auto_toggle_target = true;
+    movement_start_time = now;
+    reset_idle_time();
+    LOG("PopUp %s: Starting queued wink (%u pending)", name(), unsigned(wink_queue_.pending()));
+}
+
 void PopUp::_stop_motor(StopReason stop_reason)
 {
     const bool timed_out = stop_reason == StopReason::Timeout;
     const bool completed = stop_reason == StopReason::Completed;
-    const bool repeat = completed && winking && wink_queue_.take();
     // Only log if motor was actually running (avoid logging when movement_start_time is invalid -1)
     if (is_moving && movement_start_time > 0)
     {
@@ -570,7 +605,6 @@ void PopUp::_stop_motor(StopReason stop_reason)
     previous_target = current_target;
     current_target = new_target;
     reset_idle_time();
-    if (repeat) wink_pop_up();
 }
 
 int PopUp::_get_sleepy_eye_move_time()

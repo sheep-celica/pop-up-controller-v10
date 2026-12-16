@@ -19,7 +19,7 @@ static InputPin remote_input_1_pin {
 Input remote_input_1(
     remote_input_1_pin,
     false,    // active high
-    50       // debounce ms
+    config::REMOTE_INPUT_DEBOUNCE_MS
 );
 
 // ---------- Remote Input 1 Logic --------------
@@ -27,7 +27,7 @@ Input remote_input_1(
 static void remote_input_1_button_tick(uint32_t now_ms)
 {
     (void)now_ms;
-    if (is_external_expander_connected() && remote_input_1.pressed())
+    if (is_external_expander_connected() && remote_input_1.released())
         trigger_remote_input_action(1);
 }
 

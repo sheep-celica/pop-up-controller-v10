@@ -20,6 +20,7 @@ public:
         return true;
     }
 
+    uint8_t pending() const { return pending_; }
     void clear() { pending_ = 0; }
 
 private:
