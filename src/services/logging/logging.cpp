@@ -1,3 +1,4 @@
+#include "services/diagnostics/diagnostics.h"
 #include <Arduino.h>
 #include <Preferences.h>
 #include "helpers/pop_up.h"
@@ -401,6 +402,7 @@ bool has_error_reported_since_boot()
 // Moved from services/pop_up_control/error_reporting.cpp
 void report_error_code(ErrorCode code)
 {
+    diagnostic_error(static_cast<uint8_t>(code));
     // Placeholder implementation: create an ErrorLog entry and store it
     ErrorLog entry{};
     entry.timestamp_ms = millis();

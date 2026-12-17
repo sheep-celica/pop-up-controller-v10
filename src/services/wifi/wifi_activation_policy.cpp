@@ -7,7 +7,8 @@ bool WifiActivationPolicy::update(bool feature_available,
                                   bool shipment_finalization,
                                   bool manufacturing_override,
                                   LightSwitchState light_switch_state,
-                                  uint32_t light_switch_state_duration_ms)
+                                  uint32_t light_switch_state_duration_ms,
+                                  bool recorder_hold)
 {
     if (!feature_available)
     {
@@ -18,7 +19,7 @@ bool WifiActivationPolicy::update(bool feature_available,
         // Keep an already-running manufacturing portal available for final
         // inspection and export. Shipment mode never starts Wi-Fi by itself.
     }
-    else if (bench_mode || manufacturing_override)
+    else if (bench_mode || manufacturing_override || (recorder_hold && requested_on_))
     {
         requested_on_ = true;
     }

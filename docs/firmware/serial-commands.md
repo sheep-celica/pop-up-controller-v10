@@ -26,7 +26,7 @@ The diagnostic build waits two seconds before starting Wi-Fi in bench mode. Afte
 - `printBuildInfo`: prints firmware version, build timestamp, board id, and board display name
 - `printStatisticalData`: prints live counters, including movement statistics still waiting for the 30-second idle save
 - `printErrors`: prints the stored error log
-- `printDiagnosticTests`: prints the last saved switch and motion diagnostic tests as `DIAG_BEGIN`, `DIAG_EVENT`, and `DIAG_END` records
+- `printDiagnosticTests`: prints the latest completed [Diagnostic Recorder](diagnostic-tests.md) session as CSV
 - `readBatteryVoltage`: reads and prints the current battery voltage
 - `readPotValues`: reads the RH offset and LED-adjust potentiometers. The machine-readable `POT_VALUES` response includes voltage and derived values for application use.
 - `readTemperature [hotspot|ambient|all]`: reads temperature by sensor role. With no argument, reads the hotspot sensor for compatibility. Unsupported or missing sensors are reported explicitly.
@@ -81,7 +81,7 @@ The diagnostic build waits two seconds before starting Wi-Fi in bench mode. Afte
 ## Errors, Statistics, And Service Data
 
 - `clearErrors`: clears stored error log entries, clears latched timeout/fault movement lockouts, and clears the error LED
-- `clearDiagnosticTests`: removes both saved diagnostic test records without clearing other NVS data
+- `clearDiagnosticTests`: clears the completed diagnostic recording from RAM when the recorder is idle
 - `calibrateMotorCurrent <rh|lh|both> [duration_ms]`: measures the selected Revision E/Revision F motor current channels without saving corrections, prints uncalibrated 100 ms samples, and emits `MOTOR_CAL_RESULT` data for the app. The default measurement duration is 1500 ms; the optional duration applies per motor. The `both` workflow runs RH and LH sequentially and explicitly keeps the inactive output in coast/Hi-Z so one shared bench load can remain connected.
 - `saveMotorCurrentCalibration <rh|lh> <scale> <offset_a>`: applies and persists one app-calculated current-sense correction immediately. The command does not activate a motor.
 - `printMotorCurrentCalibration`: prints the currently active RH/LH scale and offset values without activating a motor.

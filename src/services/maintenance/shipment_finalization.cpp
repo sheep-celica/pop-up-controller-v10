@@ -71,6 +71,7 @@ bool finalize_for_shipment()
         return fail(ShipmentFinalizationFailure::ALREADY_ACTIVE);
     }
 
+    if (!diagnostics_clear()) return fail(ShipmentFinalizationFailure::DIAGNOSTICS);
     s_failure = ShipmentFinalizationFailure::NONE;
     if (config::features::HAS_WIFI)
     {
@@ -99,7 +100,7 @@ bool finalize_for_shipment()
         return fail(ShipmentFinalizationFailure::STATISTICS);
     }
 
-    if (!diagnostics_clear())
+    if (!diagnostics_clear_legacy())
     {
         LOG("Shipment finalization failed: could not clear diagnostic test records.");
         return fail(ShipmentFinalizationFailure::DIAGNOSTICS);

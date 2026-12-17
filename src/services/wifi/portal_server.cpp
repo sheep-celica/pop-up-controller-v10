@@ -241,17 +241,6 @@ namespace
         }
     }
 
-    const char* diagnostic_mode_name(DiagnosticMode mode)
-    {
-        switch (mode)
-        {
-            case DiagnosticMode::OFF: return "Off";
-            case DiagnosticMode::SELECT: return "Test selection";
-            case DiagnosticMode::SWITCH: return "Switch input test";
-            case DiagnosticMode::MOTION: return "Motion test";
-            default: return "Unknown";
-        }
-    }
 
     String temperature_text(const TemperatureReadResult& reading)
     {
@@ -961,8 +950,8 @@ namespace
         body += ",\"rh_motion_locked_out\":" + String(bool_json(snapshot.rh_motion_locked_out));
         body += ",\"lh_motion_locked_out\":" + String(bool_json(snapshot.lh_motion_locked_out)) + "}";
 
-        body += ",\n  \"diagnostics\":{\"active\":" + String(bool_json(diagnostics_active()));
-        body += ",\"mode\":" + json_string(diagnostic_mode_name(diagnostics_mode()));
+        body += ",\n  \"diagnostics\":{\"active\":" + String(bool_json(diagnostics_status().active));
+        body += ",\"mode\":" + json_string(diagnostics_status().active ? "Recording" : "Off");
         body += ",\"deep_sleep_wake_count\":" + String(get_deep_sleep_wake_count());
         body += ",\"idle_time_remaining_s\":" + String(get_idle_time_remaining_seconds());
         body += ",\"wifi_running\":" + String(bool_json(wifi.running));
@@ -1208,6 +1197,59 @@ namespace
         s_http.sendHeader("Referrer-Policy", "no-referrer");
         s_http.sendHeader("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; form-action http://127.0.0.1:17321");
         s_http.send(200, "text/html; charset=utf-8", html);
+    }
+
+    void recorder_command(bool start)
+    {
+        if (is_shipment_finalization_mode() || !diagnostics_request(start)) {
+            s_http.send(409, "application/json", "{\"error\":\"Recorder unavailable or busy\"}");
+            return;
+        }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
+    }
+
+    void recorder_status()
+    {
+        const auto s = diagnostics_status();
+        char body[320];
+        snprintf(body, sizeof(body),
+            "{\"active\":%s,\"complete\":%s,\"stopped\":%s,\"id\":%u,\"elapsed\":%u,"
+            "\"limit\":%u,\"count\":%u,\"dropped\":%u,\"inputs\":%u,\"motors\":%u,\"grace\":%u}",
+            bool_json(s.active), bool_json(s.complete), bool_json(s.stopped), unsigned(s.id),
+            unsigned(s.duration), unsigned(config::utilities::diagnostics::RECORD_MS), unsigned(s.count),
+            unsigned(s.dropped), unsigned(s.inputs), unsigned(s.motors), unsigned(s.grace_ms));
+        s_http.sendHeader("Cache-Control", "no-store");
+        s_http.send(200, "application/json", body);
+    }
+
+    void recorder_csv(bool download)
+    {
+        RecorderStatus s;
+        if (!diagnostics_acquire(s)) {
+            s_http.send(409, "text/plain", "No completed recording or recorder busy");
+            return;
+        }
+        if (download) {
+            s_http.sendHeader("Content-Disposition", "attachment; filename=PopupController_Diagnostic_" + String(s.id) + ".csv");
+        }
+        s_http.sendHeader("Cache-Control", "no-store");
+        s_http.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        s_http.send(200, "text/csv; charset=utf-8", "");
+        char line[384];
+        String chunk;
+        chunk.reserve(1400);
+        const unsigned last = s.count + (download ? DIAGNOSTIC_METADATA_ROWS : 0);
+        for (unsigned i = 0; i <= last && s_http.client().connected(); ++i) {
+            diagnostics_csv(i, line, sizeof(line));
+            chunk += line;
+            chunk += "\r\n";
+            if (chunk.length() >= 1000 || i == last) {
+                s_http.sendContent(chunk);
+                chunk = "";
+            }
+        }
+        s_http.sendContent("");
+        diagnostics_release();
     }
 
     void send_diagnostics()
@@ -1763,7 +1805,7 @@ namespace
         s_http.on("/assets/app.js", HTTP_GET, [] {
             send_revalidated_asset("application/javascript; charset=utf-8", portal_assets::APP_JS);
         });
-        const char* pages[] = {"statistics", "manufacturing", "errors", "configuration", "configuration-pop-up", "configuration-adjustments", "configuration-inputs", "configuration-safety", "configuration-power", "configuration-calibration", "configuration-wifi", "diagnostics"};
+        const char* pages[] = {"statistics", "manufacturing", "errors", "configuration", "configuration-pop-up", "configuration-adjustments", "configuration-inputs", "configuration-safety", "configuration-power", "configuration-calibration", "configuration-wifi", "diagnostic-recorder", "diagnostics"};
         for (const char* page : pages)
         {
             const String path = String('/') + page;
@@ -1784,6 +1826,11 @@ namespace
         s_http.on("/api/shipment-finalization", HTTP_POST, request_shipment_finalization);
         s_http.on("/api/shipment-label-job", HTTP_GET, send_shipment_label_job);
         s_http.on("/shipment-label", HTTP_GET, send_shipment_label_bridge);
+        s_http.on("/api/diagnostic-recorder/status", HTTP_GET, recorder_status);
+        s_http.on("/api/diagnostic-recorder/start", HTTP_POST, [] { recorder_command(true); });
+        s_http.on("/api/diagnostic-recorder/stop", HTTP_POST, [] { recorder_command(false); });
+        s_http.on("/api/diagnostic-recorder/events", HTTP_GET, [] { recorder_csv(false); });
+        s_http.on("/api/diagnostic-recorder/download", HTTP_GET, [] { recorder_csv(true); });
         s_http.on("/api/diagnostics", HTTP_GET, send_diagnostics);
         s_http.on("/api/diagnostics/remote-module-installed", HTTP_POST, update_remote_module_installed);
         s_http.on("/api/configuration", HTTP_GET, send_configuration);

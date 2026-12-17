@@ -1,10 +1,10 @@
+#include "services/diagnostics/diagnostics.h"
 #include "services/inputs/remote_input_actions.h"
 
 #include <Preferences.h>
 #include <atomic>
 
 #include "config.h"
-#include "services/diagnostics/diagnostics.h"
 #include "services/inputs/logic/light_switch_up.h"
 #include "services/inputs/remote_input_pins.h"
 #include "services/io/remote_module.h"
@@ -82,8 +82,8 @@ void trigger_remote_input_action(uint8_t input)
 {
     if (input < 1 || input > 4) return;
     // Show recognized presses even when the action is disabled or inhibited.
+    diagnostic_remote(input);
     ++s_button_presses[input - 1];
-    if (diagnostics_active()) return;
     if (!is_light_switch_safely_off() && !are_remote_inputs_with_headlights_allowed()) return;
 
     switch (get_remote_input_action_mapping().actions[input - 1]) {

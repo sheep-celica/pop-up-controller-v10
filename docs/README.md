@@ -23,7 +23,7 @@ The root [README](../README.md) stays short and product-facing. These pages go a
 
 - [Build and Flash](firmware/build-and-flash.md)
 - [Serial Commands](firmware/serial-commands.md)
-- [Customer Diagnostic Tests](firmware/diagnostic-tests.md)
+- [Diagnostic Recorder](firmware/diagnostic-tests.md)
 - [Architecture](firmware/architecture.md)
 - [Manufacturing Workflow](firmware/manufacturing-workflow.md)
 - [Motor Current Calibration](firmware/motor-current-calibration.md)

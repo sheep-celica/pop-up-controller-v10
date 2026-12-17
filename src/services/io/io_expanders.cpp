@@ -1,3 +1,4 @@
+#include "services/diagnostics/diagnostics.h"
 #include "services/io/io_expanders.h"
 #include "config.h"
 #include "services/io/leds.h"
@@ -305,7 +306,9 @@ namespace {
 
         const uint8_t bit = static_cast<uint8_t>(pin);
         const bool pin_state = (s_fault_expander_input_cache & (1u << bit)) != 0u;
-        return config::pins::fault_expander::FAULT_INPUT_ACTIVE_LOW ? !pin_state : pin_state;
+        const bool active = config::pins::fault_expander::FAULT_INPUT_ACTIVE_LOW ? !pin_state : pin_state;
+        if (s_fault_expander_connected) diagnostic_fault(static_cast<uint8_t>(signal), active);
+        return active;
     }
 
     void reset_fault_signal_report_state()
@@ -691,7 +694,9 @@ bool write_local_expander_pin(IoExpanderPin pin, bool high)
 bool is_fault_expander_signal_active(FaultExpanderSignal signal)
 {
     const bool pin_state = read_fault_expander_pin(fault_expander_signal_pin(signal));
-    return config::pins::fault_expander::FAULT_INPUT_ACTIVE_LOW ? !pin_state : pin_state;
+    const bool active = config::pins::fault_expander::FAULT_INPUT_ACTIVE_LOW ? !pin_state : pin_state;
+    if (s_fault_expander_connected) diagnostic_fault(static_cast<uint8_t>(signal), active);
+    return active;
 }
 
 bool is_illumination_fault_reporting_enabled()

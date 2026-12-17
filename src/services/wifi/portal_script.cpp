@@ -14,6 +14,7 @@ const char APP_JS[] = R"JS((function () {
     errors: "Errors",
     configuration: "Configuration",
     diagnostics: "Diagnostics",
+    "diagnostic-recorder": "Diagnostic Recorder",
     firmware: "Firmware update",
     "configuration-pop-up": "Pop-up behavior",
     "configuration-adjustments": "LED settings",
@@ -1180,7 +1181,10 @@ const char APP_JS[] = R"JS((function () {
     var identity = panel("Board information", '<div class="data-list">' + row("Board serial", data.board_serial || "Not recorded") +
       row("Current runtime", duration(data.session_runtime_s)) + row("Total runtime", duration(data.total_runtime_s)) +
       row("Board age", boardAge(data.manufacture_date)) + '</div>' + remoteSetting);
-    return summary + identity + panel("Health checks", '<div class="health-list">' + checks + '</div>', "Updated every 3 seconds") + renderDataExport();
+    var recorder = '<section class="panel"><a class="nav-card diagnostics" href="/diagnostic-recorder">' +
+      '<span class="nav-icon" aria-hidden="true">&#9679;</span><span><strong>Diagnostic Recorder</strong>' +
+      '<small>Record 30 seconds of inputs and motor activity</small></span><b aria-hidden="true">&rsaquo;</b></a></section>';
+    return summary + recorder + identity + panel("Health checks", '<div class="health-list">' + checks + '</div>', "Updated every 3 seconds") + renderDataExport();
   }
 
   function bindDiagnostics() {
@@ -1204,6 +1208,107 @@ const char APP_JS[] = R"JS((function () {
     });
   }
 
+  function recorderEventRow(fields) {
+    var kind = fields[2], source = fields[3], before = fields[4], after = fields[5];
+    var tone = {INPUT:"info", PRESS:"info", MOTOR:"accent", REQUEST:"accent", FAULT:"warn", ERROR:"bad"}[kind] || "";
+    function readable(value) {
+      return escapeHtml(value.split("_").map(function (word) {
+        return /^(RH|LH)$/.test(word) ? word : word.charAt(0) + word.slice(1).toLowerCase();
+      }).join(" "));
+    }
+    if (kind === "FAULT") source = source.replace(/_FAULT$/, "");
+    var arrow = /^[01]$/.test(before) ? "&nbsp;\u2192&nbsp;" : "&nbsp;\u2192 ";
+    var value = (before ? readable(before) + arrow : "") + readable(after);
+    return '<div class="data-row"><span>' + escapeHtml(fields[1]) + '&nbsp;ms ' +
+      '<span class="badge ' + tone + '">' + readable(kind) + '</span> ' + readable(source) +
+      '</span><output>' + value + '</output></div>';
+  }
+
+  function recorderPage() {
+    var api = "/api/diagnostic-recorder/", timer, revision = 0, previous = "";
+    content.innerHTML = panel("Recording",
+      '<p>Operate the controls normally while parked. The recorder never commands movement. Wi-Fi stays on during recording and for 60 seconds afterward.</p>' +
+      '<div id="rec-summary" class="data-list"></div><p id="rec-warning" class="notice" hidden></p>' +
+      '<div class="action-row"><button id="rec-action" class="button primary" disabled>Connecting...</button>' +
+      '<button class="button primary" id="rec-download" type="button" hidden>Download CSV</button></div>',
+      "One recording is held in memory until replaced, cleared or power is lost.") +
+      '<div id="rec-list"></div>';
+    var action = document.getElementById("rec-action"), list = document.getElementById("rec-list");
+    document.getElementById("rec-download").onclick = function () { window.location.href = api + "download"; };
+    function fail(error) {
+      notice.hidden = false;
+      notice.textContent = "Recorder unavailable. " + error.message;
+      timer = setTimeout(refresh, 2000);
+    }
+    function events(id) {
+      list.innerHTML = panel("Recorded events", "Loading...");
+      fetch(api + "events", {cache:"no-store"}).then(function (r) {
+        if (!r.ok) throw new Error("Recording unavailable");
+        return r.text();
+      }).then(function (csv) {
+        if (previous !== id) return;
+        var rows = csv.trim().split(/\r?\n/).slice(1).map(function (line) { return line.split(","); });
+        var changes = rows.filter(function (f) { return !/^(INITIAL_|FINAL_)/.test(f[2]); });
+        list.innerHTML = panel("Recorded events",
+          '<div class="section-title"><button type="button" class="button ghost" ' +
+          'id="rec-snapshots" aria-controls="rec-events" aria-pressed="false">Show snapshots</button></div><div id="rec-events"></div>',
+          "Time since recording started. Previous state durations are included in the CSV.");
+        var toggle = document.getElementById("rec-snapshots");
+        function display(all) {
+          var visible = all ? rows : changes;
+          document.getElementById("rec-events").innerHTML = visible.length ?
+            '<div class="data-list">' + visible.map(recorderEventRow).join("") + '</div>' :
+            '<div class="empty">No changes recorded.</div>';
+          toggle.textContent = all ? "Hide snapshots" : "Show snapshots";
+          toggle.setAttribute("aria-pressed", String(all));
+        }
+        toggle.onclick = function () { display(toggle.getAttribute("aria-pressed") !== "true"); };
+        display(false);
+      }).catch(function () { list.textContent = "Could not load events. Reload to retry."; });
+    }
+    function refresh() {
+      var current = revision;
+      request(api + "status").then(function (s) {
+        if (revision !== current) return;
+        notice.hidden = true;
+        var state = s.active ? "Recording" : s.complete ? (s.stopped ? "Stopped early" : "Complete") : "Ready";
+        var summary = row("Status", state);
+        if (s.active || s.complete) {
+          summary += row(s.active ? "Remaining" : "Duration", ((s.active ? s.limit - s.elapsed : s.elapsed)/1000).toFixed(2) + " s") +
+            row("Events including snapshots", s.count) + row("Input changes and presses", s.inputs) + row("Motor changes", s.motors);
+        }
+        if (s.active) summary += '<progress aria-label="Recording progress" max="' + s.limit + '" value="' + s.elapsed + '"></progress>';
+        if (s.grace) summary += row("Normal Wi-Fi rules resume in", Math.ceil(s.grace/1000) + " s");
+        document.getElementById("rec-summary").innerHTML = summary;
+        var warning = document.getElementById("rec-warning");
+        warning.hidden = !s.dropped;
+        warning.textContent = "Buffer full. " + s.dropped + " events dropped. Recording incomplete.";
+        document.getElementById("rec-download").hidden = !s.complete;
+        action.disabled = false;
+        action.className = s.complete ? "button ghost" : "button primary";
+        action.textContent = s.active ? "Stop recording" : s.complete ? "Record again" : "Start recording";
+        action.onclick = function () {
+          if (s.complete && !confirm("Replace the previous recording?")) return;
+          ++revision;
+          clearTimeout(timer);
+          action.disabled = true;
+          fetch(api + (s.active ? "stop" : "start"), {method:"POST"}).then(function (r) {
+            if (!r.ok) throw new Error("Cannot change recording right now.");
+            timer = setTimeout(refresh, 200);
+          }).catch(fail);
+        };
+        var key = s.complete ? String(s.id) : "";
+        if (key !== previous) {
+          previous = key;
+          if (s.complete) events(key);
+          else list.innerHTML = "";
+        }
+        timer = setTimeout(refresh, s.active ? 500 : 2000);
+      }).catch(function (error) { if (revision === current) fail(error); });
+    }
+    refresh();
+  }
+
   function loadPage() {
     if (page === "home") return;
     var title = titles[page] || "Controller";
@@ -1215,6 +1320,7 @@ const char APP_JS[] = R"JS((function () {
     }
     document.querySelector(".breadcrumb [aria-current]").textContent = title;
     document.getElementById("page-title").textContent = title;
+    if (page === "diagnostic-recorder") { recorderPage(); return; }
     if (page === "configuration") {
       var heading = document.querySelector(".subheader .title-row");
       if (heading) {

@@ -63,9 +63,6 @@ public:
     // The current target is retained so movement can resume if it clears.
     void set_fault_pending(bool pending);
 
-    // Stop an in-progress diagnostic move immediately without clearing a fault lockout.
-    void stop_for_diagnostic_abort();
-
     /**
      * @brief Update function, must be called regularly from loop()
      */

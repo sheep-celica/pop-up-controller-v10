@@ -1,5 +1,9 @@
 # Changes Since Last Release
 
+- Updated Diagnostics navigation and recorder actions to match the portal. The event list uses colored category badges, optional snapshots and one timestamp per row. CSV and serial exports now have seven columns and one metadata section per recording.
+
+- Replaced automatic diagnostic tests with the Wi-Fi [Diagnostic Recorder](firmware/diagnostic-tests.md). Record 30 seconds of normal inputs, motor and fault events, stop early, review events and download CSV. Wi-Fi stays available through recording and a 60-second download window. The serial print and clear commands now use the latest RAM recording. The Plotly viewer supports legacy logs only.
+
 - Wired buttons still react on release. The four external receiver inputs now trigger on the falling edge and use 10 ms sampling with 20 ms debounce to distinguish rapid taps. Queued winks keep the motor running through each confirmed return position and brake only after the final wink. Serial logs show queued, full, cancelled and started requests.
 
 - All boards now queue up to two extra winks per headlight from buttons, remotes and the serial command. During a BOTH wink, pressing RH, BOTH, BOTH schedules two more winks on each side. Each headlight starts its next wink independently. Revision F filters repeated radio frames from held wink buttons.
@@ -154,7 +158,6 @@ Current base release: `v2.5.0`.
 - Added 200 ms continuous qualification for Revision E fault-expander signals; pending motor and sensing faults temporarily inhibit only the affected pop-up, while confirmed faults retain the existing latched lockout and error reporting.
 - Added a persisted sleepy-eye position override so installations without the manual control module can use a fixed synchronized position through the serial app commands.
 - `finalizeForShipment` now clears both RH/LH pop-up timing calibration tables while preserving manufacturing data and electrical calibration.
-- Added a five-press, light-switch-OFF diagnostic mode with switch-input and automated pop-up tests, dedicated illumination patterns, saved results, and serial read/clear commands; removed the debug button's three-press setting toggle.
 - Enabled Revision E firmware stall protection at 5.0 A, with the existing 200 ms startup blanking and 200 ms sustained-overcurrent qualification times.
 - Added persisted `printMotorStallProtection` and `writeMotorStallProtection` commands for inspecting and changing the shared RH/LH Revision E runtime stall settings.
 - `testMotorCurrent` now reports individual 1 ms startup samples through 99 ms, followed by timestamped 100 ms window extrema, and includes timestamped overall extrema in each motor summary.

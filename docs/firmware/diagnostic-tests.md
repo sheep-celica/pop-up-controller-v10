@@ -1,27 +1,34 @@
-# Customer diagnostic tests
+# Diagnostic Recorder
 
-Run these tests only while the car is parked. The light-switch test retains normal pop-up control, so the lights may move as you operate the switch. The motor test moves the pop-ups automatically.
+On Wi-Fi boards, open **Diagnostic Recorder** from Home or Diagnostics. Use it while parked. Select **Start recording**, operate the controls normally, then choose **Download CSV**. The recorder observes normal operation and never commands movement. The headlights can still move in response to controls. All normal protections and the debug button's factory reset function remain active.
 
-The debug button no longer enters diagnostic mode. Its only function is factory reset: with the light switch fully **OFF**, hold the button continuously for at least 10 seconds. Releasing it earlier does nothing. Factory reset clears pop-up timing calibration, customer configuration, errors, and diagnostic records, then restores manufacturing data, paired remote identity, Wi-Fi credentials, and battery and motor-current calibration from the shipment baseline while preserving current lifetime statistics. Wi-Fi is re-enabled so the shipment connection QR remains valid.
+- Recording ends after 30 seconds. **Stop recording** keeps a shorter run.
+- Closing the page or losing the connection does not cancel recording. Reopen the page for status and the event list.
+- The controller keeps its running portal and idle power awake through recording and for another 60 seconds. An ongoing export can finish. Normal light-switch policy then resumes. If necessary, turn the switch OFF for five seconds and reconnect.
+- Download before starting another run or powering off. Only the latest recording is kept in RAM. Sleep, restart or power loss can discard it.
+- In bench mode the recorder observes available signals. It does not enable input actions or motors.
 
-Illumination indicates diagnostic state at full PWM brightness, overriding the normal light-switch and potentiometer behavior:
+## Illumination
 
-| State | Illumination pattern |
+Recording alternates one second at full brightness and one second off. Completion lights the illumination for three seconds. If the buffer filled, four short pulses repeat every two seconds during the three-second feedback period. Normal illumination then resumes according to the current controls.
+
+## Reading the CSV
+
+The portal shows changes with elapsed time on the left. Select **Show snapshots** to include the starting and ending values. The previous state duration is available in the CSV.
+
+Event rows are in observation order. Use sequence to break ties. Time is milliseconds from the start. Previous duration is the observed time in the previous state in milliseconds, including time before Start when known. A state already present at boot or first observation may have lasted longer. Snapshot and one-off event rows leave previous value and duration blank.
+
+| Category | Meaning |
 | --- | --- |
-| Select a test | Two short flashes every two seconds |
-| Switch test | One second on, one second off |
-| Motor test | Three short flashes every two seconds |
-| Completed and saved | Steady on for three seconds |
-| Aborted or save failed | Four short flashes every two seconds for three seconds |
+| INITIAL, FINAL prefixes | First known and ending values of available channels. A newly available channel can appear mid-run. |
+| RAW, INPUT | Normalized input before and after debounce. 1 means logical high after polarity correction. Legacy receiver actions occur on falling edges. |
+| STATE | Interpreted light switch (OFF, HOLD, HEAD), connection flags and remote pairing button samples |
+| MOTOR | Per-side target, reported position, drive command (RUN, COAST, BRAKE), sleepy-eye or latched disable. TIMEOUT on a target also locks out motion. |
+| FAULT, ERROR | Observed fault levels and firmware error reports |
+| PRESS, REQUEST | Recognized remote press or wink request, including requests that may be inhibited |
 
-In selection mode, RH starts the switch test, LH starts the motor test, and BH exits. RH/LH/BH, toggle, and sleepy-eye buttons do not perform their usual actions in diagnostic mode. Tests cannot be exited mid-run through the buttons; switch recording ends after 30 seconds, while motor testing ends on completion or a safety abort. When testing ends, the controller returns to selection mode. Press BH to leave.
+The recorder uses existing samples. Short pulses can be missed. The radio receiver supplies discrete presses without release durations. Drive describes the command sent to the driver. Compare it with position feedback to check movement. The recorder does not sample continuous analog waveforms.
 
-For the **switch test**, after pressing RH, move the light switch through OFF → HOLD → UP → HOLD → OFF, pausing in each position. The controller records the initial raw and debounced UP/HOLD inputs, each observed input transition, and each pop-up movement request for 30 seconds. Normal switch control remains active. Raw transitions are sampled once per main loop; pulses shorter than a loop can be missed. Debounced transitions use the normal 30 ms input filter.
+The seven event columns are sequence, time, category, source, previous value, new value and previous duration. The download and serial print end with 13 `METADATA` rows. These have blank sequence and time fields. Read the field name from `source` and its value from `new_value`. They include recording and controller IDs, board, firmware, start uptime, duration, completion reason, event and drop counts, and each motor's timeout and position filter at Start. The first 1,024 rows are retained, including snapshots. A nonzero dropped count indicates an incomplete log, possibly missing final snapshots.
 
-For the **motor test**, leave the switch OFF and press LH. The controller requires vehicle power, idle/unlocked motors, and sleepy-eye mode OFF. It runs RH UP–DOWN–UP, LH UP–DOWN–UP, then both UP–DOWN–UP, with one-second pauses between steps. Each target request, sensed position change, and step duration is recorded. The run aborts if the switch becomes active or a motor locks out. Existing motor timeouts and fault protection remain active. Normal switch commands are suppressed during this test and resume afterward.
-
-Results are saved to a dedicated NVS namespace after each complete or aborted test; the newest record of each type replaces the older one. A power loss before the test ends can lose that run. Each record includes a test ID, firmware and board identity, duration, result, and an overflow flag. Each event has `ms` relative to test start, `kind`, `source`, `from`, `to`, and `duration_ms`. Source codes are UP input=1, HOLD input=2, RH=3, LH=4, both=5. Boolean values are 0/1; position and target values are DOWN=0, UP=1, IN_BETWEEN=2, IDLE=3, TIMEOUT=4. Abort reasons are switch active=1 and motor lockout=2. Event storage is capped at 160 events per test; `overflow=1` means later events were dropped.
-
-After leaving diagnostic mode and taking the controller home, connect it to a PC at 115200 baud and send `printDiagnosticTests`. The app can parse `DIAG_BEGIN`, `DIAG_EVENT`, and `DIAG_END` lines. Send `clearDiagnosticTests` to remove the two saved records when they are no longer needed.
-
-To plot saved results directly from the connected controller, install `plotly` and `pyserial`, close any serial monitor using the port, then run `python scripts/plot_diagnostics.py --port COM3` from the repo root (replace `COM3` with your port). The tool sends `printDiagnosticTests` and writes interactive HTML charts under the ignored `plots/` directory. It also accepts a saved `.txt` or `.log` file, or uses built-in sample data when run without arguments.
+At 115200 baud, `printDiagnosticTests` prints the completed CSV and `clearDiagnosticTests` clears the RAM recording. The older `scripts/plot_diagnostics.py` viewer expects legacy switch and motion records and cannot parse this CSV.

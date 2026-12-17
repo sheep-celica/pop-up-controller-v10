@@ -17,6 +17,8 @@ public:
 
     void update(uint32_t now_ms);
 
+    bool has_sample() const { return initialized; }
+    bool raw_high() const { return raw_state; }
     bool is_high() const;
     bool is_low() const;
 

@@ -1,3 +1,4 @@
+#include "services/diagnostics/diagnostics.h"
 #include <Arduino.h>
 #include "helpers/pop_up.h"
 #include "services/logging/logging.h"
@@ -54,6 +55,10 @@ void PopUp::begin()
     initialized_ = true;
     init_warning_logged_ = false;
     state_history_initialized_ = false;
+    diagnostic_motor(pop_up_id, MotorSignal::Drive, 0);
+    diagnostic_motor(pop_up_id, MotorSignal::Target, static_cast<uint8_t>(current_target));
+    diagnostic_motor(pop_up_id, MotorSignal::Sleepy, sleepy_eye_mode);
+    diagnostic_motor(pop_up_id, MotorSignal::Disabled, motion_disabled_latched_);
     LOG("%s Pop-up setup finished.", name());
 }
 
@@ -79,6 +84,7 @@ void PopUp::set_target(PopUpState target)
 
     // The update function will take care of starting the motor if needed.
     current_target = target;
+    diagnostic_motor(pop_up_id, MotorSignal::Target, static_cast<uint8_t>(current_target));
     reset_idle_time();
     if (is_moving)
     {
@@ -105,6 +111,7 @@ void PopUp::set_target(PopUpState target)
 
           previous_target = target;
           current_target = PopUpState::IDLE;
+          diagnostic_motor(pop_up_id, MotorSignal::Target, static_cast<uint8_t>(current_target));
           return;
         }
     }
@@ -113,7 +120,9 @@ void PopUp::set_target(PopUpState target)
 void PopUp::reset_timeout()
 {
     motion_disabled_latched_ = false;
+    diagnostic_motor(pop_up_id, MotorSignal::Disabled, static_cast<uint8_t>(motion_disabled_latched_));
     current_target = PopUpState::IDLE;
+    diagnostic_motor(pop_up_id, MotorSignal::Target, static_cast<uint8_t>(current_target));
     previous_target = PopUpState::IDLE;
     clear_pending_winks();
     winking = false;
@@ -146,13 +155,16 @@ void PopUp::latch_motion_disable(const char* reason)
     }
 
     motor->coast();
+    diagnostic_motor(pop_up_id, MotorSignal::Drive, 0);
     is_moving = false;
     clear_pending_winks();
     winking = false;
     auto_toggle_target = false;
     motion_disabled_latched_ = true;
+    diagnostic_motor(pop_up_id, MotorSignal::Disabled, static_cast<uint8_t>(motion_disabled_latched_));
     previous_target = PopUpState::IDLE;
     current_target = PopUpState::IDLE;
+    diagnostic_motor(pop_up_id, MotorSignal::Target, static_cast<uint8_t>(current_target));
     reset_idle_time();
 }
 
@@ -168,6 +180,7 @@ void PopUp::set_fault_pending(bool pending)
     if (pending && is_moving)
     {
         motor->coast();
+        diagnostic_motor(pop_up_id, MotorSignal::Drive, 0);
         is_moving = false;
         reset_idle_time();
     }
@@ -183,27 +196,14 @@ void PopUp::set_sleepy_eye_mode(bool active)
 
     clear_pending_winks();
     sleepy_eye_mode = active;
+    diagnostic_motor(pop_up_id, MotorSignal::Sleepy, static_cast<uint8_t>(sleepy_eye_mode));
     reset_idle_time();
     if (sleepy_eye_mode)
     {
         PopUpState current_state = get_state();
         current_target = PopUpState::UP;
+        diagnostic_motor(pop_up_id, MotorSignal::Target, static_cast<uint8_t>(current_target));
     }
-}
-
-void PopUp::stop_for_diagnostic_abort()
-{
-    if (is_moving)
-    {
-        _stop_motor(StopReason::Interrupted);
-    }
-    else if (!is_motion_locked_out())
-    {
-        current_target = PopUpState::IDLE;
-    }
-    clear_pending_winks();
-    winking = false;
-    auto_toggle_target = false;
 }
 
 void PopUp::restore_sleepy_eye_mode(bool active)
@@ -215,12 +215,14 @@ void PopUp::restore_sleepy_eye_mode(bool active)
     }
 
     sleepy_eye_mode = active;
+    diagnostic_motor(pop_up_id, MotorSignal::Sleepy, static_cast<uint8_t>(sleepy_eye_mode));
     sleepy_eye_move_time = -1;
     clear_pending_winks();
     winking = false;
     auto_toggle_target = false;
     previous_target = PopUpState::IDLE;
     current_target = PopUpState::IDLE;
+    diagnostic_motor(pop_up_id, MotorSignal::Target, static_cast<uint8_t>(current_target));
 }
 
 void PopUp::clear_pending_winks()
@@ -232,6 +234,7 @@ void PopUp::clear_pending_winks()
 
 bool PopUp::wink_pop_up()
 {
+    diagnostic_wink(pop_up_id);
   if (!initialized_)
   {
     _log_not_initialized_once();
@@ -271,6 +274,7 @@ void PopUp::update()
       if (is_moving)
       {
           motor->coast();
+          diagnostic_motor(pop_up_id, MotorSignal::Drive, 0);
           is_moving = false;
       }
       return;
@@ -299,6 +303,7 @@ void PopUp::update()
       {
           LOG("PopUp %s: Safety stop triggered while movement is latched disabled.", name());
           motor->coast();
+          diagnostic_motor(pop_up_id, MotorSignal::Drive, 0);
           is_moving = false;
       }
       return;
@@ -318,6 +323,7 @@ void PopUp::update()
             LOG("PopUp %s reached sleepy eye position of %d ms in %d ms", name(), sleepy_eye_move_time, movement_time);
             _finish_motion();
             reported_state_ = PopUpState::IN_BETWEEN;
+            diagnostic_motor(pop_up_id, MotorSignal::Position, static_cast<uint8_t>(reported_state_));
         }
         return;
     }
@@ -346,6 +352,7 @@ void PopUp::update()
 
         sleepy_eye_move_time = _get_sleepy_eye_move_time();
         current_target = PopUpState::IN_BETWEEN;
+        diagnostic_motor(pop_up_id, MotorSignal::Target, static_cast<uint8_t>(current_target));
 
         if (is_moving)
         {
@@ -398,6 +405,7 @@ PopUpState PopUp::get_state() const
         last_raw_state_ = raw_state;
         last_raw_state_change_ms_ = now_ms;
         reported_state_ = raw_state;
+        diagnostic_motor(pop_up_id, MotorSignal::Position, static_cast<uint8_t>(reported_state_));
         reported_state_since_ms_ = now_ms;
         return reported_state_;
     }
@@ -412,6 +420,7 @@ PopUpState PopUp::get_state() const
     if (reported_state_ != last_raw_state_ && raw_state_age_ms >= min_state_persist_ms_)
     {
         reported_state_ = last_raw_state_;
+        diagnostic_motor(pop_up_id, MotorSignal::Position, static_cast<uint8_t>(reported_state_));
         reported_state_since_ms_ = now_ms;
     }
 
@@ -542,6 +551,7 @@ void PopUp::_start_pop_up()
         return;
     }
     motor->run();
+    diagnostic_motor(pop_up_id, MotorSignal::Drive, 1);
     movement_start_time = millis();
     is_moving = true;
     LOG("PopUp %s: Started motor. Target=%d", name(), static_cast<int>(current_target));
@@ -564,6 +574,7 @@ void PopUp::_finish_motion()
     }
     previous_target = current_target;
     current_target = previous_target == PopUpState::DOWN ? PopUpState::UP : PopUpState::DOWN;
+    diagnostic_motor(pop_up_id, MotorSignal::Target, static_cast<uint8_t>(current_target));
     auto_toggle_target = true;
     movement_start_time = now;
     reset_idle_time();
@@ -590,12 +601,14 @@ void PopUp::_stop_motor(StopReason stop_reason)
     {
         LOG("PopUp %s: Starting to coast!", name());
         motor->coast();
+        diagnostic_motor(pop_up_id, MotorSignal::Drive, 0);
         report_pop_up_timeout(pop_up_id);
     }
     else
     { 
         LOG("PopUp %s: Starting to brake!", name());
         motor->brake();
+        diagnostic_motor(pop_up_id, MotorSignal::Drive, 2);
     }
 
     is_moving = false;
@@ -604,6 +617,7 @@ void PopUp::_stop_motor(StopReason stop_reason)
     PopUpState new_target = (timed_out) ? PopUpState::TIMEOUT : PopUpState::IDLE;
     previous_target = current_target;
     current_target = new_target;
+    diagnostic_motor(pop_up_id, MotorSignal::Target, static_cast<uint8_t>(current_target));
     reset_idle_time();
 }
 

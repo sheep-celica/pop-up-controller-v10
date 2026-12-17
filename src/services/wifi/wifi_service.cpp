@@ -1,6 +1,7 @@
 #include "services/wifi/wifi_service.h"
 
 #include "config.h"
+#include "services/diagnostics/diagnostics.h"
 #include "services/logging/logging.h"
 #include "services/wifi/wifi_activation_policy.h"
 #include "services/wifi/wifi_identity.h"
@@ -132,7 +133,8 @@ void update_wifi_service(bool bench_mode,
                                      shipment_finalization,
                                      s_manufacturing_override,
                                      light_switch_state,
-                                     light_switch_state_duration_ms);
+                                     light_switch_state_duration_ms,
+                                     diagnostics_hold_wifi());
 #if POPUP_CONTROLLER_FEATURE_WIFI
     process_portal_commands();
     if (s_requested_on) s_portal.update_snapshot();

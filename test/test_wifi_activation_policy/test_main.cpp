@@ -9,6 +9,18 @@
 
 namespace
 {
+    void test_recorder_holds_only_a_running_portal()
+    {
+        WifiActivationPolicy policy;
+        TEST_ASSERT_FALSE(policy.update(true, false, false, false, LightSwitchState::HEAD, 9000, true));
+        TEST_ASSERT_TRUE(policy.update(true, false, false, false, LightSwitchState::OFF, 5000));
+        TEST_ASSERT_TRUE(policy.update(true, false, false, false, LightSwitchState::HEAD, 30000, true));
+        TEST_ASSERT_TRUE(policy.update(true, false, false, false, LightSwitchState::HOLD, 60000, true));
+        TEST_ASSERT_FALSE(policy.update(true, false, false, false, LightSwitchState::HOLD, 60001));
+        TEST_ASSERT_TRUE(policy.update(true, false, false, false, LightSwitchState::OFF, 5000));
+        TEST_ASSERT_FALSE(policy.update(false, false, false, false, LightSwitchState::OFF, 5000, true));
+    }
+
     void test_normal_mode_starts_only_after_off_qualification()
     {
         WifiActivationPolicy policy;
@@ -92,6 +104,7 @@ namespace
 int main(int, char**)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_recorder_holds_only_a_running_portal);
     RUN_TEST(test_normal_mode_starts_only_after_off_qualification);
     RUN_TEST(test_active_switch_prevents_start_and_short_activity_does_not_stop);
     RUN_TEST(test_sustained_head_or_hold_stops_wifi);

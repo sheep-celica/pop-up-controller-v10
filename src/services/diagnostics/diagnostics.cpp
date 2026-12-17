@@ -1,303 +1,267 @@
 #include "services/diagnostics/diagnostics.h"
-
-#include <Arduino.h>
-#include <Preferences.h>
-#include <cstring>
-
+#include "services/diagnostics/event_buffer.h"
 #include "config.h"
+#include <Preferences.h>
+#include "services/inputs/light_switch_service.h"
+#include "services/inputs/logic/rh_button.h"
+#include "services/inputs/logic/lh_button.h"
+#include "services/inputs/logic/bh_button.h"
+#include "services/inputs/logic/toggle_button.h"
+#include "services/inputs/logic/sleepy_eye_button.h"
+#include "services/inputs/logic/debug_button.h"
 #include "services/inputs/logic/light_switch_up.h"
 #include "services/inputs/logic/light_switch_hold.h"
+#include "services/inputs/logic/remote_input_1.h"
+#include "services/inputs/logic/remote_input_2.h"
+#include "services/inputs/logic/remote_input_3.h"
+#include "services/inputs/logic/remote_input_4.h"
+#include "services/io/io_expanders.h"
+#include "services/io/remote_module.h"
 #include "services/io/leds.h"
-#include "services/io/power.h"
 #include "services/logging/logging.h"
+#include "services/logging/error_code.h"
 #include "services/pop_up_control/pop_up_control.h"
-#include "services/utilities/controller_status.h"
+#include "services/wifi/wifi_service.h"
 
 namespace {
-    enum : uint8_t { SNAPSHOT = 1, RAW = 2, DEBOUNCED = 3, COMMAND = 4,
-                     POSITION = 5, MOVE_DONE = 6, ABORT = 7 };
-    enum : uint8_t { UP_INPUT = 1, HOLD_INPUT = 2, RH = 3, LH = 4, BOTH = 5 };
-    struct Event { uint32_t ms; uint32_t duration_ms; uint8_t kind; uint8_t source; uint8_t from; uint8_t to; };
-    struct Record {
-        uint32_t record_marker;
-        uint32_t id;
-        uint32_t duration_ms;
-        uint16_t count;
-        uint8_t test; // 1=switch, 2=motion
-        uint8_t result; // 1=complete, 2=aborted
-        uint8_t overflow;
-        char board[24];
-        char firmware[24];
-        Event events[config::utilities::diagnostics::MAX_EVENTS];
+    using namespace config::utilities::diagnostics;
+    Input* const inputs[] = {
+        &rh_button, &lh_button, &bh_button, &toggle_button, &sleepy_eye_button, &debug_button,
+        &light_switch_up, &light_switch_hold, &remote_input_1, &remote_input_2, &remote_input_3, &remote_input_4
     };
-    constexpr uint32_t diagnostic_record_marker = 0x44494131; // "DIA1"
+    constexpr unsigned N = sizeof(inputs) / sizeof(*inputs);
+    constexpr unsigned Light = 2*N, Radio = Light+1, Expander = Radio+1;
+    constexpr unsigned PairRaw = Expander+1, Pair = PairRaw+1, Motor = Pair+1;
+    constexpr unsigned Fault = Motor+10, Channels = Fault+5;
+    const char* const names[] = {
+        "RH_BUTTON","LH_BUTTON","BH_BUTTON","TOGGLE","SLEEPY_BUTTON","DEBUG","UP","HOLD",
+        "REMOTE_1","REMOTE_2","REMOTE_3","REMOTE_4","LIGHT_SWITCH","RADIO","EXPANDER","PAIR_RAW","PAIR",
+        "RH_TARGET","LH_TARGET","RH_POSITION","LH_POSITION","RH_DRIVE","LH_DRIVE",
+        "RH_SLEEPY","LH_SLEEPY","RH_DISABLED","LH_DISABLED",
+        "RH_MOTOR_FAULT","LH_MOTOR_FAULT","RH_SENSE_FAULT","LH_SENSE_FAULT","ILLUMINATION_FAULT"
+    };
+    static_assert(sizeof(names)/sizeof(*names) == Channels-N, "Missing channel name");
+
+    // Boards without a portal cannot start recordings.
+    EventBuffer<config::features::HAS_WIFI ? MAX_EVENTS : 1, Channels> buffer;
+    RecorderStatus status{};
+    uint32_t ended, rh_timeout, lh_timeout, rh_filter, lh_filter;
+    char identity[40];
+    bool pending_start, pending_stop, reading;
+    portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+    struct Guard {
+        Guard() { portENTER_CRITICAL(&mux); }
+        ~Guard() { portEXIT_CRITICAL(&mux); }
+    };
+
+    void observe(uint8_t source, uint8_t value) {
+        if (!config::features::HAS_WIFI) return;
+        Guard lock;
+        const auto& current = buffer.signals[source];
+        if (current.known && current.value == value) return;
+        unsigned before = buffer.count;
+        buffer.observe(source, value, millis());
+        if (buffer.count != before && buffer.events[before].kind == EventKind::Change) {
+            if (source <= Light || source == Pair || source == PairRaw) ++status.inputs;
+            if (source >= Motor && source < Fault) ++status.motors;
+        }
+    }
+
+    void mark(EventKind kind, uint8_t value) {
+        if (!config::features::HAS_WIFI) return;
+        Guard lock;
+        unsigned before = buffer.count;
+        buffer.mark(kind, value, millis());
+        if (buffer.count != before && kind == EventKind::Press) ++status.inputs;
+    }
+
+    const char* label(unsigned channel, uint8_t value) {
+        if (channel == Light) return value == 0 ? "HEAD" : value == 1 ? "HOLD" : "OFF";
+        if (channel >= Motor && channel < Motor+4) return pop_up_state_name(static_cast<PopUpState>(value));
+        if (channel == Motor+4 || channel == Motor+5) return value == 0 ? "COAST" : value == 1 ? "RUN" : "BRAKE";
+        return value ? "1" : "0";
+    }
+}
+
+void diagnostic_motor(PopUpId side, MotorSignal signal, uint8_t value) {
+    observe(Motor + 2*static_cast<unsigned>(signal) + (side == PopUpId::LH), value);
+}
+void diagnostic_pair(bool raw, bool stable) {
+    observe(PairRaw, raw);
+    observe(Pair, stable);
+}
+void diagnostic_fault(uint8_t signal, bool active) { observe(Fault + signal, active); }
+void diagnostic_error(uint8_t code) { mark(EventKind::Error, code); }
+void diagnostic_remote(uint8_t button) { mark(EventKind::Press, button); }
+void diagnostic_wink(PopUpId side) { mark(EventKind::Wink, side == PopUpId::LH); }
+
+RecorderStatus diagnostics_status() {
+    Guard lock;
+    return status;
+}
+
+bool diagnostics_request(bool start) {
+    Guard lock;
+    if (!config::features::HAS_WIFI || reading || pending_start || pending_stop || start == status.active) return false;
+    pending_start = start;
+    pending_stop = !start;
+    return true;
+}
+
+bool diagnostics_hold_wifi() {
+    Guard lock;
+    return pending_start || status.active || status.grace_ms || reading;
+}
+
+void diagnostics_update() {
+    if (!config::features::HAS_WIFI) return;
+    // All registered inputs have just been sampled. Do not read the pins again.
+    for (unsigned i = 0; i < N; ++i) {
+        if (!inputs[i]->has_sample()) continue;
+        observe(i, inputs[i]->raw_high());
+        observe(N+i, inputs[i]->is_high());
+    }
+    observe(Light, static_cast<uint8_t>(get_light_switch_state()));
+    observe(Radio, is_remote_module_connected());
+    observe(Expander, is_external_expander_connected());
+
+    bool starting;
+    {
+        Guard lock;
+        starting = pending_start;
+    }
+    if (starting) {
+        rh_timeout = RH_POP_UP.get_timeout_ms();
+        lh_timeout = LH_POP_UP.get_timeout_ms();
+        rh_filter = RH_POP_UP.get_min_state_persist_ms();
+        lh_filter = LH_POP_UP.get_min_state_persist_ms();
+        strlcpy(identity, get_wifi_service_status().unique_id, sizeof(identity));
+    }
+
+    bool override_light = false, on = false;
+    {
+        Guard lock;
+        const uint32_t now = millis();
+        if (starting) {
+            pending_start = false;
+            const uint32_t id = status.id + 1;
+            status = {};
+            status.id = id;
+            status.active = true;
+            buffer.start(now, RECORD_MS);
+        }
+        if (status.active) {
+            status.duration = now - buffer.started;
+            if (pending_stop || status.duration >= RECORD_MS) {
+                status.stopped = status.duration < RECORD_MS;
+                status.duration = buffer.finish(now);
+                pending_stop = status.active = false;
+                status.complete = true;
+                ended = now;
+                status.grace_ms = GRACE_MS;
+            }
+            status.count = buffer.count;
+            status.dropped = buffer.dropped;
+        }
+        if (status.active) {
+            override_light = true;
+            on = (status.duration / BLINK_MS) % 2 == 0;
+        } else if (status.grace_ms) {
+            const uint32_t age = now - ended;
+            status.grace_ms = age < GRACE_MS ? GRACE_MS - age : 0;
+            override_light = age < FEEDBACK_MS;
+            const unsigned pulse = (age % (2*BLINK_MS)) / FLASH_MS;
+            on = !status.dropped || (pulse < 8 && pulse % 2 == 0);
+        }
+    }
+    set_diagnostic_illumination_override(override_light, on);
+}
+
+bool diagnostics_acquire(RecorderStatus& result) {
+    Guard lock;
+    if (!status.complete || pending_start || reading) return false;
+    reading = true;
+    result = status;
+    return true;
+}
+
+void diagnostics_release() {
+    Guard lock;
+    reading = false;
+}
+
+bool diagnostics_clear() {
+    Guard lock;
+    if (status.active || pending_start || reading) return false;
+    const uint32_t id = status.id;
+    status = {};
+    status.id = id;
+    return true;
+}
+
+// Shipment finalization must still remove test data from older firmware.
+bool diagnostics_clear_legacy() {
     Preferences prefs;
-    bool prefs_ready = false;
-    DiagnosticMode mode = DiagnosticMode::OFF;
-    Record record = {};
-    uint32_t started_ms = 0;
-    uint32_t phase_started_ms = 0;
-    uint32_t command_started_ms = 0;
-    uint8_t phase = 0;
-    bool waiting = false;
-    uint32_t feedback_until_ms = 0;
-    bool feedback_success = true;
-    bool last_raw_up = false, last_raw_hold = false;
-    bool last_stable_up = false, last_stable_hold = false;
-    PopUpState last_rh = PopUpState::IN_BETWEEN, last_lh = PopUpState::IN_BETWEEN;
-
-    const uint8_t step_sides[9] = { RH, RH, RH, LH, LH, LH, BOTH, BOTH, BOTH };
-    const PopUpState step_targets[9] = {
-        PopUpState::UP, PopUpState::DOWN, PopUpState::UP,
-        PopUpState::UP, PopUpState::DOWN, PopUpState::UP,
-        PopUpState::UP, PopUpState::DOWN, PopUpState::UP
-    };
-
-    bool raw_up() { return digitalRead(config::pins::LIGHT_SWITCH_UP_PIN) == LOW; }
-    bool raw_hold() { return digitalRead(config::pins::LIGHT_SWITCH_HOLD_PIN) == LOW; }
-    uint32_t elapsed() { return millis() - started_ms; }
-    void add(uint8_t kind, uint8_t source, uint8_t from, uint8_t to, uint32_t at_ms)
-    {
-        if (record.count >= config::utilities::diagnostics::MAX_EVENTS) {
-            record.overflow = 1;
-            return;
-        }
-        record.events[record.count++] = {at_ms, 0, kind, source, from, to};
-    }
-    void add_now(uint8_t kind, uint8_t source, uint8_t from, uint8_t to)
-    {
-        add(kind, source, from, to, elapsed());
-    }
-    bool active() { return mode != DiagnosticMode::OFF; }
-    bool ensure_prefs()
-    {
-        if (prefs_ready) return true;
-        prefs_ready = prefs.begin(config::utilities::diagnostics::NAMESPACE, false);
-        return prefs_ready;
-    }
-    void set_pattern()
-    {
-        // Selection: two short pulses; switch: slow blink; motion: three pulses.
-        const uint32_t cycle = millis() % 2000u;
-        bool on = false;
-        if (mode == DiagnosticMode::SELECT) {
-            if (static_cast<int32_t>(feedback_until_ms - millis()) > 0)
-                on = feedback_success || cycle < 100 || (cycle >= 200 && cycle < 300) || (cycle >= 400 && cycle < 500) || (cycle >= 600 && cycle < 700);
-            else on = cycle < 200 || (cycle >= 400 && cycle < 600);
-        }
-        if (mode == DiagnosticMode::SWITCH) on = cycle < 1000;
-        if (mode == DiagnosticMode::MOTION) on = cycle < 150 || (cycle >= 300 && cycle < 450) || (cycle >= 600 && cycle < 750);
-        set_diagnostic_illumination_override(active(), on);
-    }
-    void finish(uint8_t result, uint8_t reason)
-    {
-        if (result == 2) {
-            const uint16_t before = record.count;
-            add_now(ABORT, 0, 0, reason);
-            if (record.count > before && waiting)
-                record.events[record.count - 1].duration_ms = millis() - command_started_ms;
-        }
-        record.result = result;
-        record.duration_ms = elapsed();
-        const char* key = record.test == 1 ? "switch" : "motion";
-        const size_t written = prefs.putBytes(key, &record, sizeof(record));
-        LOG("Diagnostic %s %s: id=%lu events=%u overflow=%u saved=%s.",
-            key, result == 1 ? "complete" : "aborted",
-            static_cast<unsigned long>(record.id), record.count, record.overflow,
-            written == sizeof(record) ? "yes" : "NO");
-        mode = DiagnosticMode::SELECT;
-        feedback_success = result == 1 && written == sizeof(record);
-        feedback_until_ms = millis() + 3000;
-        waiting = false;
-        set_pattern();
-    }
-    void begin(uint8_t test)
-    {
-        memset(&record, 0, sizeof(record));
-        record.record_marker = diagnostic_record_marker;
-        record.id = prefs.getUInt("next_id", 0) + 1;
-        prefs.putUInt("next_id", record.id);
-        record.test = test;
-        strncpy(record.board, config::board::ID, sizeof(record.board) - 1);
-        strncpy(record.firmware, get_current_build_version(), sizeof(record.firmware) - 1);
-        started_ms = millis();
-        reset_idle_time();
-    }
-    void capture_switch()
-    {
-        const bool ru = raw_up(), rh = raw_hold();
-        const bool su = light_switch_up.is_high(), sh = light_switch_hold.is_high();
-        if (ru != last_raw_up) { add_now(RAW, UP_INPUT, last_raw_up, ru); last_raw_up = ru; }
-        if (rh != last_raw_hold) { add_now(RAW, HOLD_INPUT, last_raw_hold, rh); last_raw_hold = rh; }
-        if (su != last_stable_up) { add_now(DEBOUNCED, UP_INPUT, last_stable_up, su); last_stable_up = su; }
-        if (sh != last_stable_hold) { add_now(DEBOUNCED, HOLD_INPUT, last_stable_hold, sh); last_stable_hold = sh; }
-    }
-    void capture_position(PopUp& pop, uint8_t side, PopUpState& previous)
-    {
-        const PopUpState state = pop.get_state();
-        if (state != previous) {
-            add_now(POSITION, side, static_cast<uint8_t>(previous), static_cast<uint8_t>(state));
-            previous = state;
-        }
-    }
-    void abort_motion(uint8_t reason)
-    {
-        RH_POP_UP.stop_for_diagnostic_abort();
-        LH_POP_UP.stop_for_diagnostic_abort();
-        finish(2, reason);
-    }
-    void issue_step()
-    {
-        const uint8_t side = step_sides[phase];
-        const PopUpState target = step_targets[phase];
-        command_started_ms = millis();
-        if (side == RH || side == BOTH) {
-            add_now(COMMAND, RH, static_cast<uint8_t>(RH_POP_UP.get_state()), static_cast<uint8_t>(target));
-            RH_POP_UP.set_target(target);
-        }
-        if (side == LH || side == BOTH) {
-            add_now(COMMAND, LH, static_cast<uint8_t>(LH_POP_UP.get_state()), static_cast<uint8_t>(target));
-            LH_POP_UP.set_target(target);
-        }
-        waiting = true;
-    }
-    bool step_done()
-    {
-        const uint8_t side = step_sides[phase];
-        const PopUpState target = step_targets[phase];
-        return (side == LH || (RH_POP_UP.get_target() == PopUpState::IDLE && last_rh == target)) &&
-               (side == RH || (LH_POP_UP.get_target() == PopUpState::IDLE && last_lh == target));
-    }
-    const char* kind_name(uint8_t kind)
-    {
-        switch (kind) {
-            case SNAPSHOT: return "snapshot"; case RAW: return "raw";
-            case DEBOUNCED: return "debounced"; case COMMAND: return "command";
-            case POSITION: return "position"; case MOVE_DONE: return "moveDone";
-            case ABORT: return "abort"; default: return "unknown";
-        }
-    }
-    void print_one(const char* key)
-    {
-        Record stored = {};
-        if (prefs.getBytesLength(key) != sizeof(stored) || prefs.getBytes(key, &stored, sizeof(stored)) != sizeof(stored) ||
-            stored.record_marker != diagnostic_record_marker || stored.count > config::utilities::diagnostics::MAX_EVENTS) {
-            LOG("DIAG_NONE type=%s", key);
-            return;
-        }
-        LOG("DIAG_BEGIN type=%s id=%lu result=%s duration_ms=%lu events=%u overflow=%u board=%s firmware=%s",
-            key, static_cast<unsigned long>(stored.id), stored.result == 1 ? "complete" : "aborted",
-            static_cast<unsigned long>(stored.duration_ms), stored.count, stored.overflow, stored.board, stored.firmware);
-        for (uint16_t i = 0; i < stored.count; ++i) {
-            const Event& e = stored.events[i];
-            LOG("DIAG_EVENT id=%lu ms=%lu kind=%s source=%u from=%u to=%u duration_ms=%lu",
-                static_cast<unsigned long>(stored.id), static_cast<unsigned long>(e.ms),
-                kind_name(e.kind), e.source, e.from, e.to, static_cast<unsigned long>(e.duration_ms));
-        }
-        LOG("DIAG_END id=%lu", static_cast<unsigned long>(stored.id));
-    }
+    if (!prefs.begin(config::utilities::diagnostics::NAMESPACE, false)) return false;
+    return prefs.clear();
 }
 
-bool diagnostics_active() { return active(); }
-bool diagnostics_motion_active() { return mode == DiagnosticMode::MOTION; }
-DiagnosticMode diagnostics_mode() { return mode; }
-bool diagnostics_light_switch_off()
-{
-    return !raw_up() && !raw_hold() && is_light_switch_safely_off() &&
-           light_switch_up.get_stable_state_time() >= config::utilities::diagnostics::ENTRY_OFF_MS &&
-           light_switch_hold.get_stable_state_time() >= config::utilities::diagnostics::ENTRY_OFF_MS;
-}
-void diagnostics_enter()
-{
-    if (active() || !diagnostics_light_switch_off()) return;
-    if (!ensure_prefs()) { LOG("Diagnostic mode unavailable: NVS open failed."); return; }
-    mode = DiagnosticMode::SELECT;
-    LOG("Diagnostic mode entered. RH=switch test, LH=motion test, BH=exit.");
-    set_pattern();
-}
-void diagnostics_exit()
-{
-    if (mode == DiagnosticMode::SWITCH || mode == DiagnosticMode::MOTION) return;
-    mode = DiagnosticMode::OFF;
-    set_diagnostic_illumination_override(false, false);
-    LOG("Diagnostic mode exited.");
-}
-void diagnostics_select_rh()
-{
-    if (mode != DiagnosticMode::SELECT) return;
-    begin(1);
-    last_raw_up = raw_up(); last_raw_hold = raw_hold();
-    last_stable_up = light_switch_up.is_high(); last_stable_hold = light_switch_hold.is_high();
-    add_now(SNAPSHOT, UP_INPUT, last_raw_up, last_stable_up);
-    add_now(SNAPSHOT, HOLD_INPUT, last_raw_hold, last_stable_hold);
-    mode = DiagnosticMode::SWITCH;
-    LOG("Switch test started: 30 seconds. Move OFF -> HOLD -> UP -> HOLD -> OFF, pausing at each position.");
-    set_pattern();
-}
-void diagnostics_select_lh()
-{
-    if (mode != DiagnosticMode::SELECT) return;
-    if (!diagnostics_light_switch_off() || is_controller_bench_mode_enabled() ||
-        RH_POP_UP.is_motion_locked_out() || LH_POP_UP.is_motion_locked_out() ||
-        RH_POP_UP.get_sleepy_eye_mode() || LH_POP_UP.get_sleepy_eye_mode() ||
-        !are_pop_ups_idle_or_timed_out()) {
-        LOG("Motion test rejected: switch must be OFF, vehicle power present, pop-ups idle, sleepy-eye OFF, and no motion lockout.");
+void diagnostics_csv(unsigned line, char* out, size_t size) {
+    if (!line) {
+        strlcpy(out, "sequence,time_ms,category,source,previous_value,new_value,previous_duration_ms", size);
         return;
     }
-    begin(2);
-    phase = 0; waiting = false; phase_started_ms = millis();
-    last_rh = RH_POP_UP.get_state(); last_lh = LH_POP_UP.get_state();
-    add_now(SNAPSHOT, RH, static_cast<uint8_t>(last_rh), static_cast<uint8_t>(last_rh));
-    add_now(SNAPSHOT, LH, static_cast<uint8_t>(last_lh), static_cast<uint8_t>(last_lh));
-    mode = DiagnosticMode::MOTION;
-    LOG("Motion test started. RH, LH, then both: UP-DOWN-UP.");
-    set_pattern();
-}
-void diagnostics_select_bh() { diagnostics_exit(); }
-void diagnostics_update()
-{
-    if (!active()) return;
-    reset_idle_time();
-    set_pattern();
-    if (mode == DiagnosticMode::SWITCH) {
-        capture_switch();
-        if (elapsed() >= config::utilities::diagnostics::SWITCH_TEST_MS) finish(1, 0);
+    // Retain a rectangular CSV. Metadata rows have no sequence or timestamp.
+    if (line > buffer.count) {
+        struct Field { const char* key; const char* text; uint32_t number; };
+        const Field fields[] = {
+            {"recording_id", nullptr, status.id}, {"controller", identity, 0},
+            {"board", config::board::ID, 0}, {"firmware", get_current_build_version(), 0},
+            {"start_uptime_ms", nullptr, buffer.started}, {"duration_ms", nullptr, status.duration},
+            {"reason", status.stopped ? "stopped" : "elapsed", 0}, {"events", nullptr, status.count},
+            {"dropped", nullptr, status.dropped}, {"rh_timeout_ms", nullptr, rh_timeout},
+            {"lh_timeout_ms", nullptr, lh_timeout}, {"rh_filter_ms", nullptr, rh_filter},
+            {"lh_filter_ms", nullptr, lh_filter}
+        };
+        static_assert(sizeof(fields)/sizeof(*fields) == DIAGNOSTIC_METADATA_ROWS, "Metadata row count");
+        const auto& field = fields[line - buffer.count - 1];
+        if (field.text) snprintf(out, size, ",,METADATA,%s,,%s,", field.key, field.text);
+        else snprintf(out, size, ",,METADATA,%s,,%u,", field.key, unsigned(field.number));
         return;
     }
-    if (mode != DiagnosticMode::MOTION) return;
-    capture_position(RH_POP_UP, RH, last_rh);
-    capture_position(LH_POP_UP, LH, last_lh);
-    if (raw_up() || raw_hold() || light_switch_up.is_high() || light_switch_hold.is_high()) { abort_motion(1); return; }
-    if (RH_POP_UP.is_motion_locked_out() || LH_POP_UP.is_motion_locked_out()) { abort_motion(2); return; }
-    if (!waiting) {
-        if (millis() - phase_started_ms >= (phase == 0 ? 0u : config::utilities::diagnostics::STEP_PAUSE_MS)) issue_step();
-    } else if (step_done()) {
-        const uint16_t before = record.count;
-        add_now(MOVE_DONE, step_sides[phase], static_cast<uint8_t>(step_targets[phase]),
-                static_cast<uint8_t>(step_targets[phase]));
-        if (record.count > before) record.events[record.count - 1].duration_ms = millis() - command_started_ms;
-        LOG("Diagnostic motion step %u done in %lu ms.", phase + 1,
-            static_cast<unsigned long>(millis() - command_started_ms));
-        waiting = false;
-        phase_started_ms = millis();
-        if (++phase == 9) finish(1, 0);
+    const auto& e = buffer.events[line-1];
+    const unsigned c = e.source;
+    const char* source = names[c < N ? c : c-N];
+    const char* category = c < N ? "RAW" : c < Light ? "INPUT" : c < Motor ? "STATE" : c < Fault ? "MOTOR" : "FAULT";
+    const char* next = label(c, e.after);
+    const char* previous = "";
+    char duration[16]{};
+    char snapshot[32];
+    switch (e.kind) {
+        case EventKind::Change:
+            previous = label(c, e.before);
+            snprintf(duration, sizeof(duration), "%lu", (unsigned long)e.previous_ms);
+            break;
+        case EventKind::Initial:
+        case EventKind::Final:
+            snprintf(snapshot, sizeof(snapshot), "%s_%s", e.kind == EventKind::Initial ? "INITIAL" : "FINAL", category);
+            category = snapshot;
+            break;
+        case EventKind::Press: category = "PRESS"; source = names[7+e.after]; next = "PRESSED"; break;
+        case EventKind::Wink: category = "REQUEST"; source = e.after ? "LH" : "RH"; next = "WINK"; break;
+        case EventKind::Error: category = "ERROR"; source = "CONTROLLER"; next = error_code_to_string(static_cast<ErrorCode>(e.after)); break;
     }
+    snprintf(out, size, "%u,%u,%s,%s,%s,%s,%s",
+        line, unsigned(e.ms), category, source, previous, next, duration);
 }
-void diagnostics_record_switch_command(bool rh, uint8_t from, uint8_t to)
-{
-    if (mode == DiagnosticMode::SWITCH) add_now(COMMAND, rh ? RH : LH, from, to);
-}
-void diagnostics_print()
-{
-    if (!ensure_prefs()) { LOG("Diagnostic read failed: NVS open failed."); return; }
-    print_one("switch"); print_one("motion");
-}
-bool diagnostics_clear()
-{
-    if (mode == DiagnosticMode::SWITCH || mode == DiagnosticMode::MOTION) return false;
-    if (!ensure_prefs()) return false;
-    const bool sw_ok = !prefs.isKey("switch") || prefs.remove("switch");
-    const bool mot_ok = !prefs.isKey("motion") || prefs.remove("motion");
-    const bool ok = sw_ok && mot_ok;
-    return ok;
+
+void diagnostics_print() {
+    RecorderStatus result;
+    if (!diagnostics_acquire(result)) { LOG("No completed recording available or recorder busy."); return; }
+    char line[384];
+    for (unsigned i = 0; i <= result.count + DIAGNOSTIC_METADATA_ROWS; ++i) {
+        diagnostics_csv(i, line, sizeof(line));
+        Serial.println(line);
+    }
+    diagnostics_release();
 }

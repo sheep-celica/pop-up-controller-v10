@@ -1,3 +1,4 @@
+#include "services/diagnostics/diagnostics.h"
 #include <Arduino.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
@@ -658,7 +659,7 @@ void reset_idle_time()
 
 void check_idle_time()
 {
-    if (firmware_update_session_active())
+    if (firmware_update_session_active() || diagnostics_hold_wifi())
     {
         reset_idle_time();
         return;

@@ -12,7 +12,8 @@ public:
                 bool shipment_finalization,
                 bool manufacturing_override,
                 LightSwitchState light_switch_state,
-                uint32_t light_switch_state_duration_ms);
+                uint32_t light_switch_state_duration_ms,
+                bool recorder_hold = false);
 
     bool requested_on() const;
 

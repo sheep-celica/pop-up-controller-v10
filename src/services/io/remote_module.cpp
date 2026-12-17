@@ -1,3 +1,4 @@
+#include "services/diagnostics/diagnostics.h"
 #include "services/io/remote_module.h"
 
 #include <Arduino.h>
@@ -626,6 +627,7 @@ namespace {
             s_pair_button_stable = pressed;
             if (pressed) (void)start_remote_module_pairing();
         }
+        diagnostic_pair(s_pair_button_raw, s_pair_button_stable);
     }
 
     void indicate_received_frame(bool paired, uint32_t now_ms)

@@ -30,7 +30,7 @@ Supported build targets are documented in [Build and Flash](build-and-flash.md).
 - [src/services/pop_up_control](../../src/services/pop_up_control) owns high-level movement, sleepy-eye behavior, and timing calibration.
 - [src/services/inputs](../../src/services/inputs) samples local and remote inputs and translates them into product actions.
 - [src/services/io](../../src/services/io) owns board-facing I2C, expanders, motors, LEDs, power, and the Revision F remote module.
-- [src/services/diagnostics](../../src/services/diagnostics) owns customer diagnostic modes and persisted diagnostic results.
+- [src/services/diagnostics](../../src/services/diagnostics) owns the passive RAM event recorder, illumination feedback and CSV export.
 - [src/services/logging](../../src/services/logging) owns logs, errors, manufacturing data, and lifetime statistics.
 - [src/services/maintenance](../../src/services/maintenance) owns factory reset and shipment finalization.
 - [src/services/commands](../../src/services/commands) parses serial input and adapts it to service APIs.
@@ -53,7 +53,7 @@ Motor fault counts and error history save immediately. The 64 error slots occupy
 
 On upgrade, the legacy history remains authoritative until the new groups have been read back, verified and marked complete. A failed migration retains legacy storage and retries at the next boot. Downgrading to firmware that only understands the legacy format will hide migrated history.
 
-Persistent state is intentionally owned by the relevant service rather than by command or portal code. NVS includes settings, calibration, timing tables, statistics, error history, diagnostic results, manufacturing data, remote pairing, power configuration, and Wi-Fi identity/configuration.
+Persistent state is intentionally owned by the relevant service rather than by command or portal code. NVS includes settings, calibration, timing tables, statistics, error history, manufacturing data, remote pairing, power configuration, and Wi-Fi identity/configuration.
 
 Reset behavior is not uniform: shipment finalization clears statistics, errors, diagnostics, customer configuration, and learned timing, then records manufacturing identity, electrical calibration, paired remote identity, and provisioned Wi-Fi credentials in a dedicated factory NVS partition. Factory reset preserves the current lifetime statistics, erases operational NVS, restores the shipment baseline, and then restores those statistics. The service-only full NVS erase clears both operational data and the factory partition. Destructive erase flows must restart directly with `ESP.restart()` because normal reboot and power helpers save state before exiting.
 

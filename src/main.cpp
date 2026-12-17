@@ -101,6 +101,7 @@ void loop()
     }
 
     update_remote_module();
+    diagnostics_update();
     update_wifi_service(
         is_controller_bench_mode_enabled(),
         false,
@@ -111,7 +112,6 @@ void loop()
         inputs_manager.run_tasks(now_ms);
         update_remote_module_inputs();
         update_pop_ups();
-        diagnostics_update();
         update_remote_input_registration();
         check_idle_time();
     }

@@ -23,7 +23,7 @@ It preserves:
 It clears:
 
 - the stored error log
-- saved diagnostic test records
+- the RAM recording and legacy diagnostic test records
 - all statistical counters, including boot, runtime, cycle, movement, input, and RH/LH error counters
 - bench configuration for fault reporting, remote inputs, sleepy-eye behavior, pop-up runtime tuning, and idle shutdown
 - RH/LH pop-up timing calibration tables (both RAM copies and stored NVS data)

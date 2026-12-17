@@ -45,11 +45,8 @@ static bool s_diagnostic_on = false;
 void set_diagnostic_illumination_override(bool enabled, bool on)
 {
     if (s_diagnostic_override && !enabled) {
-        s_requested_on = false;
-        s_ramping = false;
-        s_current_duty = 0;
-        s_target_duty = 0;
-        ledcWrite(config::pins::illumination::LEDC_CHANNEL_ILLUM, 0);
+        // Preserve any normal switch requests received during recording.
+        ledcWrite(config::pins::illumination::LEDC_CHANNEL_ILLUM, s_current_duty);
     }
     s_diagnostic_override = enabled;
     s_diagnostic_on = on;

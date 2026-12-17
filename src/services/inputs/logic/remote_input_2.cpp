@@ -7,7 +7,6 @@
 #include "services/logging/logging.h"
 #include "services/pop_up_control/pop_up_control.h"
 #include "config.h"
-#include "services/diagnostics/diagnostics.h"
 
 
 // ---------- Remote Input 2 (External Exapnder GPIO) ----------

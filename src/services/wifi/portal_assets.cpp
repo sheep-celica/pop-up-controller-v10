@@ -13,6 +13,7 @@ const char INDEX_HTML[] = R"HTML(<!doctype html>
 <a class="nav-card manufacturing" href="/manufacturing"><span class="nav-icon">#</span><span><strong>Controller information</strong><small>Board identity and production data</small></span><b>›</b></a>
 <a class="nav-card errors" href="/errors"><span class="nav-icon">!</span><span><strong>Errors</strong><small>Stored controller fault history</small></span><b>›</b></a>
 <a class="nav-card diagnostics" href="/diagnostics"><span class="nav-icon">✓</span><span><strong>Diagnostics</strong><small>Board health checks and troubleshooting</small></span><b>›</b></a>
+<a class="nav-card diagnostics" href="/diagnostic-recorder"><span class="nav-icon">&#9679;</span><span><strong>Diagnostic Recorder</strong><small>Record 30 seconds of inputs and motor activity</small></span><b>&rsaquo;</b></a>
 <a class="nav-card firmware" href="/firmware"><span class="nav-icon">↑</span><span><strong>Firmware update</strong><small>Firmware upload and recovery</small></span><b>›</b></a>
 </nav></main><script src="/assets/app.js"></script></body></html>)HTML";
 
