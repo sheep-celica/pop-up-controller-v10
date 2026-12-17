@@ -71,9 +71,6 @@ namespace config
             constexpr const char* NAMESPACE = "diag_tests";
             constexpr uint32_t RECORD_MS = 30000;
             constexpr uint32_t GRACE_MS = 60000;
-            constexpr uint32_t FEEDBACK_MS = 3000;
-            constexpr uint32_t BLINK_MS = 1000;
-            constexpr uint32_t FLASH_MS = 100;
             constexpr uint16_t MAX_EVENTS = 1024;
         }
         constexpr const char*   ERROR_LOG_NAMESPACE             = "error_log";

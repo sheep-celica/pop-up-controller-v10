@@ -10,7 +10,7 @@ On Wi-Fi boards, open **Diagnostic Recorder** from Home or Diagnostics. Use it w
 
 ## Illumination
 
-Recording alternates one second at full brightness and one second off. Completion lights the illumination for three seconds. If the buffer filled, four short pulses repeat every two seconds during the three-second feedback period. Normal illumination then resumes according to the current controls.
+Illumination stays at full brightness for the entire recording. When recording ends, including an early stop, the current light-switch and brightness settings take over immediately. Check the portal for completion and overflow. On controllers without external LEDs, a continuous open load can still produce one error while fault reporting is enabled.
 
 ## Reading the CSV
 

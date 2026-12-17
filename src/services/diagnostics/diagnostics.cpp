@@ -138,7 +138,7 @@ void diagnostics_update() {
         strlcpy(identity, get_wifi_service_status().unique_id, sizeof(identity));
     }
 
-    bool override_light = false, on = false;
+    bool recording;
     {
         Guard lock;
         const uint32_t now = millis();
@@ -163,18 +163,14 @@ void diagnostics_update() {
             status.count = buffer.count;
             status.dropped = buffer.dropped;
         }
-        if (status.active) {
-            override_light = true;
-            on = (status.duration / BLINK_MS) % 2 == 0;
-        } else if (status.grace_ms) {
+        recording = status.active;
+        if (status.grace_ms) {
             const uint32_t age = now - ended;
             status.grace_ms = age < GRACE_MS ? GRACE_MS - age : 0;
-            override_light = age < FEEDBACK_MS;
-            const unsigned pulse = (age % (2*BLINK_MS)) / FLASH_MS;
-            on = !status.dropped || (pulse < 8 && pulse % 2 == 0);
         }
     }
-    set_diagnostic_illumination_override(override_light, on);
+    // Blinking would rearm open-load reporting on every cycle without LEDs.
+    set_diagnostic_illumination_override(recording);
 }
 
 bool diagnostics_acquire(RecorderStatus& result) {

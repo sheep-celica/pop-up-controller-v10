@@ -1,6 +1,10 @@
 # Changes Since Last Release
 
-- Updated Diagnostics navigation and recorder actions to match the portal. The event list uses colored category badges, optional snapshots and one timestamp per row. CSV and serial exports now have seven columns and one metadata section per recording.
+- Firmware update now uses the shared portal navigation and shows the selected ZIP, verified release details and a power warning before installation. Matching versions show **Reinstall firmware**.
+
+- The Diagnostic Recorder holds illumination steady until recording ends. This avoids repeated open-load errors from blinking when external LEDs are absent. Fault reporting remains active.
+
+- Updated Diagnostics navigation and recorder actions to match the portal. Home and Diagnostics share a centered green recording icon. Recorder instructions now include Wi-Fi timing and a contact link for sharing logs. The event list uses colored category badges, optional snapshots and one timestamp per row. CSV and serial exports now have seven columns and one metadata section per recording.
 
 - Replaced automatic diagnostic tests with the Wi-Fi [Diagnostic Recorder](firmware/diagnostic-tests.md). Record 30 seconds of normal inputs, motor and fault events, stop early, review events and download CSV. Wi-Fi stays available through recording and a 60-second download window. The serial print and clear commands now use the latest RAM recording. The Plotly viewer supports legacy logs only.
 

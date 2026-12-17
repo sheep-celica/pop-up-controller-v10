@@ -1182,7 +1182,7 @@ const char APP_JS[] = R"JS((function () {
       row("Current runtime", duration(data.session_runtime_s)) + row("Total runtime", duration(data.total_runtime_s)) +
       row("Board age", boardAge(data.manufacture_date)) + '</div>' + remoteSetting);
     var recorder = '<section class="panel"><a class="nav-card diagnostics" href="/diagnostic-recorder">' +
-      '<span class="nav-icon" aria-hidden="true">&#9679;</span><span><strong>Diagnostic Recorder</strong>' +
+      '<span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="5" fill="currentColor"/></svg></span><span><strong>Diagnostic Recorder</strong>' +
       '<small>Record 30 seconds of inputs and motor activity</small></span><b aria-hidden="true">&rsaquo;</b></a></section>';
     return summary + recorder + identity + panel("Health checks", '<div class="health-list">' + checks + '</div>', "Updated every 3 seconds") + renderDataExport();
   }
@@ -1227,7 +1227,8 @@ const char APP_JS[] = R"JS((function () {
   function recorderPage() {
     var api = "/api/diagnostic-recorder/", timer, revision = 0, previous = "";
     content.innerHTML = panel("Recording",
-      '<p>Operate the controls normally while parked. The recorder never commands movement. Wi-Fi stays on during recording and for 60 seconds afterward.</p>' +
+      '<p>A precise log of events will be captured. Try to reproduce the issue within 30 seconds. Wi-Fi will remain on regardless of light-switch position and for 60 seconds after the test ends. Return the light-switch to OFF position to maintain the Wi-Fi longer after the test ends.</p>' +
+      '<p>Share the csv log with me at <a href="mailto:sheep.celica@gmail.com">sheep.celica@gmail.com</a></p>' +
       '<div id="rec-summary" class="data-list"></div><p id="rec-warning" class="notice" hidden></p>' +
       '<div class="action-row"><button id="rec-action" class="button primary" disabled>Connecting...</button>' +
       '<button class="button primary" id="rec-download" type="button" hidden>Download CSV</button></div>',
@@ -1251,8 +1252,7 @@ const char APP_JS[] = R"JS((function () {
         var changes = rows.filter(function (f) { return !/^(INITIAL_|FINAL_)/.test(f[2]); });
         list.innerHTML = panel("Recorded events",
           '<div class="section-title"><button type="button" class="button ghost" ' +
-          'id="rec-snapshots" aria-controls="rec-events" aria-pressed="false">Show snapshots</button></div><div id="rec-events"></div>',
-          "Time since recording started. Previous state durations are included in the CSV.");
+          'id="rec-snapshots" aria-controls="rec-events" aria-pressed="false">Show snapshots</button></div><div id="rec-events"></div>');
         var toggle = document.getElementById("rec-snapshots");
         function display(all) {
           var visible = all ? rows : changes;

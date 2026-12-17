@@ -3,6 +3,18 @@
 namespace portal_assets
 {
 const char PORTAL_PAGE_CSS[] = R"CSS(
+/* Shared form controls and layout */
+.subtitle{margin:6px 0 0;color:var(--muted);font-size:.9rem}
+.section-title.wrap{flex-wrap:wrap}
+.action-row.end{justify-content:flex-end}
+.button.primary{background:var(--accent);border-color:var(--accent)}
+.file-picker{position:relative;display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #494b52;border-radius:11px;background:var(--raised);font-size:.9rem}
+.file-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.file-picker:focus-within{outline:2px solid var(--blue);outline-offset:3px}
+.file-picker svg,.file-picker .button{flex:none}
+.file-picker span:first-of-type{flex:1;overflow-wrap:anywhere}
+progress{width:100%;accent-color:var(--accent)}
+@media(max-width:440px){.file-picker{flex-wrap:wrap}.file-picker .button{width:100%;text-align:center}}
 /* Configuration danger zone */
 .factory-reset-zone{margin-top:28px;padding-top:22px;border-top:1px solid var(--border)}.factory-reset-zone h2{margin:0 0 12px;color:#ff9da2;font-size:1rem}.factory-reset-zone>div{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:17px;border:1px solid #6b2b31;border-radius:12px;background:#231619}.factory-reset-zone strong,.factory-reset-zone small{display:block}.factory-reset-zone small{max-width:520px;margin-top:4px;color:var(--muted)}.button.danger{border-color:#87343b;background:#742b32;color:#fff}.button.danger:hover{background:#87343b}.factory-reset-zone .button{flex:0 0 auto}.shipment-finalization>div{align-items:stretch;flex-direction:column}.shipment-finalization>div>span:first-child{min-width:0}.shipment-card-actions{justify-content:flex-end;margin-top:0}.shipment-complete-actions>*{display:inline-flex;align-items:center;justify-content:center;flex:1;white-space:nowrap}@media(max-width:560px){.factory-reset-zone>div{align-items:stretch;flex-direction:column}.factory-reset-zone .button{width:100%}}
 /* Guided motor-current calibration */

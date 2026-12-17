@@ -40,16 +40,16 @@ static unsigned long s_last_pot_sample_ms = 0;
 static bool s_ramping = false;
 static bool s_requested_on = false; // logical ON/OFF target requested by API (default OFF)
 static bool s_diagnostic_override = false;
-static bool s_diagnostic_on = false;
 
-void set_diagnostic_illumination_override(bool enabled, bool on)
+void set_diagnostic_illumination_override(bool enabled)
 {
     if (s_diagnostic_override && !enabled) {
-        // Preserve any normal switch requests received during recording.
+        // Restore the latest requested brightness without pulsing through a stale duty.
+        s_ramping = false;
+        s_current_duty = s_target_duty;
         ledcWrite(config::pins::illumination::LEDC_CHANNEL_ILLUM, s_current_duty);
     }
     s_diagnostic_override = enabled;
-    s_diagnostic_on = on;
 }
 
 static uint8_t ledIdToPin(LedId led);
@@ -415,7 +415,7 @@ void update_leds()
 
     if (s_diagnostic_override) {
         const uint32_t max_duty = (1u << config::pins::illumination::PWM_RESOLUTION_BITS) - 1u;
-        ledcWrite(config::pins::illumination::LEDC_CHANNEL_ILLUM, s_diagnostic_on ? max_duty : 0);
+        ledcWrite(config::pins::illumination::LEDC_CHANNEL_ILLUM, max_duty);
         return;
     }
 
