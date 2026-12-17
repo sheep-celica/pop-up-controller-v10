@@ -51,6 +51,7 @@ void update_motors();
 void prepare_motors_for_sleep();
 void clear_motor_stall_faults();
 bool get_motor_stall_protection_config(MotorStallProtectionConfig& stall_config);
+bool reset_motor_stall_protection_to_defaults();
 bool save_motor_stall_protection_config(const MotorStallProtectionConfig& stall_config);
 bool print_motor_stall_protection_config();
 bool calibrate_motor_current(

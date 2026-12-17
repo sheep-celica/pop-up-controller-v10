@@ -660,6 +660,15 @@ bool get_motor_stall_protection_config(MotorStallProtectionConfig& stall_config)
 #endif
 }
 
+bool reset_motor_stall_protection_to_defaults()
+{
+#if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
+    return save_motor_stall_protection_config(default_stall_config());
+#else
+    return true;
+#endif
+}
+
 bool save_motor_stall_protection_config(const MotorStallProtectionConfig& stall_config)
 {
 #if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER

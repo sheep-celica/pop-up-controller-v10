@@ -97,6 +97,12 @@ namespace {
     }
 }
 
+bool has_factory_baseline()
+{
+    StoredFactoryBaseline record{};
+    return read_record(record);
+}
+
 bool save_factory_baseline()
 {
     StoredFactoryBaseline record{};

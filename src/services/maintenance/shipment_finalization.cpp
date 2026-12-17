@@ -64,6 +64,58 @@ const char* get_shipment_finalization_failure_message()
     }
 }
 
+ShipmentFinalizationFailure reset_customer_settings()
+{
+    if (!reset_illumination_fault_reporting_to_default())
+    {
+        LOG("Settings reset failed: could not reset illumination fault reporting.");
+        return ShipmentFinalizationFailure::ILLUMINATION_FAULT_CONFIGURATION;
+    }
+
+    if (!reset_remote_input_configuration_to_defaults() ||
+        !reset_remote_input_action_mapping_to_defaults())
+    {
+        LOG("Settings reset failed: could not reset remote-input configuration.");
+        return ShipmentFinalizationFailure::REMOTE_INPUT_CONFIGURATION;
+    }
+
+    if (!reset_pop_up_configuration_to_defaults())
+    {
+        LOG("Settings reset failed: could not reset pop-up configuration.");
+        return ShipmentFinalizationFailure::POP_UP_CONFIGURATION;
+    }
+
+    if (!reset_adjustments_configuration_to_defaults())
+    {
+        LOG("Settings reset failed: could not reset user adjustments.");
+        return ShipmentFinalizationFailure::USER_ADJUSTMENTS;
+    }
+
+    if (!reset_power_configuration_to_default())
+    {
+        LOG("Settings reset failed: could not reset power configuration.");
+        return ShipmentFinalizationFailure::POWER_CONFIGURATION;
+    }
+
+    RH_POP_UP.timing_calibration.clear();
+    LH_POP_UP.timing_calibration.clear();
+    const bool rh_timing_saved = RH_POP_UP.timing_calibration.save_to_preferences(RH_PREFS);
+    const bool lh_timing_saved = LH_POP_UP.timing_calibration.save_to_preferences(LH_PREFS);
+    if (!rh_timing_saved || !lh_timing_saved)
+    {
+        LOG("Settings reset failed: could not save cleared RH/LH pop-up timing calibration to NVS.");
+        return ShipmentFinalizationFailure::TIMING_CALIBRATION;
+    }
+
+    if (config::features::HAS_WIFI && !save_wifi_enabled_configuration(true))
+    {
+        LOG("Settings reset failed: could not enable Wi-Fi for the next boot.");
+        return ShipmentFinalizationFailure::WIFI_ENABLE;
+    }
+
+    return ShipmentFinalizationFailure::NONE;
+}
+
 bool finalize_for_shipment()
 {
     if (s_shipment_finalization_mode)
@@ -106,52 +158,8 @@ bool finalize_for_shipment()
         return fail(ShipmentFinalizationFailure::DIAGNOSTICS);
     }
 
-    if (!reset_illumination_fault_reporting_to_default())
-    {
-        LOG("Shipment finalization failed: could not reset illumination fault reporting.");
-        return fail(ShipmentFinalizationFailure::ILLUMINATION_FAULT_CONFIGURATION);
-    }
-
-    if (!reset_remote_input_configuration_to_defaults() ||
-        !reset_remote_input_action_mapping_to_defaults())
-    {
-        LOG("Shipment finalization failed: could not reset remote-input configuration.");
-        return fail(ShipmentFinalizationFailure::REMOTE_INPUT_CONFIGURATION);
-    }
-
-    if (!reset_pop_up_configuration_to_defaults())
-    {
-        LOG("Shipment finalization failed: could not reset pop-up configuration.");
-        return fail(ShipmentFinalizationFailure::POP_UP_CONFIGURATION);
-    }
-
-    if (!reset_adjustments_configuration_to_defaults())
-    {
-        LOG("Shipment finalization failed: could not reset user adjustments.");
-        return fail(ShipmentFinalizationFailure::USER_ADJUSTMENTS);
-    }
-
-    if (!reset_power_configuration_to_default())
-    {
-        LOG("Shipment finalization failed: could not reset power configuration.");
-        return fail(ShipmentFinalizationFailure::POWER_CONFIGURATION);
-    }
-
-    RH_POP_UP.timing_calibration.clear();
-    LH_POP_UP.timing_calibration.clear();
-    const bool rh_timing_saved = RH_POP_UP.timing_calibration.save_to_preferences(RH_PREFS);
-    const bool lh_timing_saved = LH_POP_UP.timing_calibration.save_to_preferences(LH_PREFS);
-    if (!rh_timing_saved || !lh_timing_saved)
-    {
-        LOG("Shipment finalization failed: could not save cleared RH/LH pop-up timing calibration to NVS.");
-        return fail(ShipmentFinalizationFailure::TIMING_CALIBRATION);
-    }
-
-    if (config::features::HAS_WIFI && !save_wifi_enabled_configuration(true))
-    {
-        LOG("Shipment finalization failed: could not enable Wi-Fi for the next boot.");
-        return fail(ShipmentFinalizationFailure::WIFI_ENABLE);
-    }
+    const auto failure = reset_customer_settings();
+    if (failure != ShipmentFinalizationFailure::NONE) return fail(failure);
 
     if (!save_factory_baseline())
     {

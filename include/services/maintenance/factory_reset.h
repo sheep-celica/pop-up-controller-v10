@@ -1,6 +1,7 @@
 #pragma once
 
-// Erases all persistent controller data except the Wi-Fi unique ID/password, complete
-// manufacturing identity, battery/motor-current calibration, and lifetime
-// statistics. Wi-Fi is re-enabled, then the controller restarts directly.
-bool factory_reset_controller();
+enum class ResetMode { AUTO, SETTINGS, SHIPMENT };
+
+// Reject a changed mode before writing. Success requires an immediate direct restart.
+bool apply_factory_reset(ResetMode requested);
+void factory_reset_controller();

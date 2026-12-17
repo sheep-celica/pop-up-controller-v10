@@ -64,6 +64,7 @@ namespace config
 
     namespace utilities
     {
+        constexpr uint32_t PORTAL_RESET_WAIT_MS = 10000;
         constexpr uint32_t PORTAL_REBOOT_DELAY_MS = 500;
         constexpr uint32_t FAULT_QUALIFICATION_MS             = 200;
         namespace diagnostics

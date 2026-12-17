@@ -1029,14 +1029,24 @@ namespace
             s_http.send(400, "application/json", "{\"error\":\"Type RESET to confirm\"}");
             return;
         }
-        PortalCommand command{};
-        command.type = PortalCommandType::FACTORY_RESET;
-        if (!enqueue_portal_command(command))
-        {
-            s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}");
+        const String mode = s_http.arg("mode");
+        if (mode != "shipment" && mode != "settings") {
+            s_http.send(400, "application/json", "{\"error\":\"Reload the page and review the reset mode.\"}");
             return;
         }
-        s_http.send(202, "application/json", "{\"accepted\":true}");
+        switch (request_portal_reset(mode == "shipment")) {
+            case PortalResetStatus::COMPLETE:
+                s_http.send(200, "application/json", "{\"complete\":true}");
+                break;
+            case PortalResetStatus::FAILED:
+                s_http.send(500, "application/json", "{\"error\":\"Reset failed. Some settings may have changed. Check the serial log.\"}");
+                break;
+            case PortalResetStatus::PENDING:
+                s_http.send(503, "application/json", "{\"error\":\"Reset still pending. Check the controller before retrying.\"}");
+                break;
+            default:
+                s_http.send(503, "application/json", "{\"error\":\"Controller busy. Reset was not queued.\"}");
+        }
     }
 
     const char* shipment_status_name(ShipmentFinalizationStatus status)
@@ -1821,6 +1831,10 @@ namespace
         s_http.on("/api/export", HTTP_GET, send_data_export);
         s_http.on("/api/errors/clear", HTTP_POST, clear_errors);
         s_http.on("/api/reboot", HTTP_POST, request_reboot);
+        s_http.on("/api/factory-reset", HTTP_GET, []() {
+            s_http.send(200, "application/json", has_factory_baseline() ?
+                "{\"mode\":\"shipment\"}" : "{\"mode\":\"settings\"}");
+        });
         s_http.on("/api/factory-reset", HTTP_POST, request_factory_reset);
         s_http.on("/api/shipment-finalization", HTTP_GET, send_shipment_finalization_status);
         s_http.on("/api/shipment-finalization", HTTP_POST, request_shipment_finalization);

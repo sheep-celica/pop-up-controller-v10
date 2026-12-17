@@ -236,16 +236,64 @@ const char APP_JS[] = R"JS((function () {
       group("Behavior &amp; inputs", ["pop-up", "adjustments", "inputs"]) +
       group("Controller settings", ["safety", "power", "calibration", "wifi"]) + '</nav>';
     var danger = '<section class="factory-reset-zone" aria-labelledby="factory-reset-title"><h2 id="factory-reset-title">Danger zone</h2><div><strong>Reset to default settings</strong><button class="button danger" id="factory-reset-open" type="button">Factory reset</button></div></section>' +
-      '<dialog id="factory-reset-dialog"><form method="dialog"><h2>Reset to default settings?</h2><p>Configuration, learned timing, errors and diagnostics will be cleared. Wi-Fi credentials, remote pairing, manufacturing data, and battery and motor-current calibration will be restored to their shipment values. Lifetime statistics will be preserved and Wi-Fi will be enabled.</p><label class="field"><span>Type RESET to continue</span><input id="factory-reset-confirmation" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button danger" id="factory-reset-confirm" value="default" type="button" disabled>Factory reset</button></div></form></dialog>';
+      '<dialog id="factory-reset-dialog"><form method="dialog"><h2 id="reset-title">Reset settings?</h2><p id="reset-details" role="status"></p><label class="field"><span>Type RESET to continue</span><input id="factory-reset-confirmation" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button danger" id="factory-reset-confirm" value="default" type="button" disabled>Factory reset</button></div></form></dialog>';
     return navigation + danger;
   }
 
   function bindFactoryReset() {
     var open = document.getElementById("factory-reset-open"), dialog = document.getElementById("factory-reset-dialog"), input = document.getElementById("factory-reset-confirmation"), confirm = document.getElementById("factory-reset-confirm");
     if (!open || !dialog || !input || !confirm) return;
-    open.addEventListener("click", function () { input.value = ""; confirm.disabled = true; dialog.showModal(); input.focus(); });
-    input.addEventListener("input", function () { confirm.disabled = input.value !== "RESET"; });
-    confirm.addEventListener("click", function () { if (input.value !== "RESET") return; confirm.disabled = true; var body = new URLSearchParams(); body.set("confirmation", input.value); fetch("/api/factory-reset", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); dialog.close(); if (notice) { notice.hidden = false; notice.className = "notice success"; notice.textContent = "Factory reset accepted. Reconnect to the same controller Wi-Fi network after it restarts."; } }).catch(function (error) { confirm.disabled = false; showError(error); }); });
+    var details = document.getElementById("reset-details"), title = document.getElementById("reset-title"), mode;
+    open.addEventListener("click", async function () {
+      mode = null;
+      input.value = "";
+      input.disabled = confirm.disabled = open.disabled = true;
+      title.textContent = "Reset settings?";
+      details.textContent = "Checking shipment data...";
+      dialog.showModal();
+      try {
+        var response = await fetch("/api/factory-reset", { cache: "no-store" });
+        var data = await response.json();
+        if (!response.ok || (data.mode !== "shipment" && data.mode !== "settings")) throw new Error();
+        mode = data.mode;
+        title.textContent = mode === "shipment" ? "Restore shipment settings?" : "Reset customer settings?";
+        details.textContent = (mode === "shipment"
+          ? "Clears configuration, learned timing, errors and diagnostics. Restores shipment Wi-Fi credentials, remote pairing, manufacturing data and electrical calibration."
+          : "No valid shipment record was found. Clears customer settings and learned timing. Keeps current Wi-Fi credentials, remote pairing, manufacturing data, electrical calibration, errors and diagnostics.") +
+          " Lifetime statistics are preserved. Wi-Fi will be enabled after restart.";
+        input.disabled = false;
+        input.focus();
+      } catch (error) {
+        details.textContent = "Could not check shipment data. Close this dialog and try again.";
+      } finally { open.disabled = false; }
+    });
+    input.addEventListener("input", function () { confirm.disabled = !mode || input.value !== "RESET"; });
+    confirm.addEventListener("click", async function () {
+      if (!mode || input.value !== "RESET") return;
+      var body = new URLSearchParams();
+      body.set("confirmation", input.value);
+      body.set("mode", mode);
+      input.disabled = confirm.disabled = open.disabled = true;
+      dialog.close();
+      notice.hidden = false;
+      notice.className = "notice";
+      notice.textContent = "Reset in progress. Keep the controller powered.";
+      try {
+        var response = await fetch("/api/factory-reset", { method: "POST", body: body, cache: "no-store" });
+        var result = await response.json();
+        if (!response.ok || !result.complete) {
+          notice.textContent = result.error || "Reset could not be confirmed.";
+          open.disabled = false;
+          return;
+        }
+        notice.className = "notice success";
+        notice.textContent = "Reset complete. After restart, reconnect using " +
+          (mode === "shipment" ? "the shipment Wi-Fi credentials." : "your current Wi-Fi credentials.");
+      } catch (error) {
+        notice.textContent = "Connection lost. Check the controller after reconnecting to verify the reset.";
+        open.disabled = false;
+      }
+    });
   }
 
   function checkbox(name, label, checked, description) {

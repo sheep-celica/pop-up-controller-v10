@@ -66,6 +66,9 @@ struct PortalCommand
     char intended_car[40];
 };
 
+enum class PortalResetStatus { IDLE, PENDING, COMPLETE, FAILED };
+PortalResetStatus request_portal_reset(bool shipment);
+
 bool setup_portal_commands();
 bool enqueue_portal_command(const PortalCommand& command);
 void process_portal_commands();

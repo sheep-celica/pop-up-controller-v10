@@ -34,6 +34,9 @@ ShipmentFinalizationStatus get_shipment_finalization_status();
 ShipmentFinalizationFailure get_shipment_finalization_failure();
 const char* get_shipment_finalization_failure_message();
 
+// Reset only customer settings and learned timing. Leave service records intact.
+ShipmentFinalizationFailure reset_customer_settings();
+
 // Clears manufacturing-test data while preserving manufacturing identity and
 // electrical calibration and provisioned Wi-Fi identity. Clears learned pop-up
 // timing calibration. Enters read-only maintenance

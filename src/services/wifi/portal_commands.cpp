@@ -3,6 +3,7 @@
 #include "config.h"
 
 #if POPUP_CONTROLLER_FEATURE_WIFI
+#include <atomic>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
@@ -23,6 +24,7 @@
 #include "services/wifi/wifi_identity.h"
 
 namespace {
+    std::atomic<PortalResetStatus> s_reset{PortalResetStatus::IDLE};
     QueueHandle_t s_queue = nullptr;
     portMUX_TYPE s_motor_calibration_lock = portMUX_INITIALIZER_UNLOCKED;
     PortalMotorCalibrationState s_motor_calibration_state{};
@@ -33,6 +35,25 @@ namespace {
         s_motor_calibration_state = state;
         portEXIT_CRITICAL(&s_motor_calibration_lock);
     }
+}
+
+// The HTTP task waits for the main loop to finish NVS writes before replying.
+PortalResetStatus request_portal_reset(bool shipment)
+{
+    if (s_reset == PortalResetStatus::PENDING || s_reset == PortalResetStatus::COMPLETE)
+        return PortalResetStatus::PENDING;
+    PortalCommand command{};
+    command.type = PortalCommandType::FACTORY_RESET;
+    command.enabled = shipment;
+    s_reset = PortalResetStatus::PENDING;
+    if (!enqueue_portal_command(command)) {
+        s_reset = PortalResetStatus::IDLE;
+        return PortalResetStatus::IDLE;
+    }
+    const uint32_t start = millis();
+    while (s_reset == PortalResetStatus::PENDING && millis() - start < config::utilities::PORTAL_RESET_WAIT_MS)
+        delay(10);
+    return s_reset.load();
 }
 
 bool setup_portal_commands()
@@ -241,7 +262,13 @@ void process_portal_commands()
                 reboot_pending = true;
                 continue;
             case PortalCommandType::FACTORY_RESET:
-                saved = factory_reset_controller();
+                saved = apply_factory_reset(command.enabled ? ResetMode::SHIPMENT : ResetMode::SETTINGS);
+                s_reset = saved ? PortalResetStatus::COMPLETE : PortalResetStatus::FAILED;
+                if (saved) {
+                    Serial.flush();
+                    delay(config::utilities::PORTAL_REBOOT_DELAY_MS);
+                    ESP.restart();
+                }
                 break;
             case PortalCommandType::FINALIZE_FOR_SHIPMENT:
                 saved = finalize_for_shipment();

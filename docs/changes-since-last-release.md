@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- Factory reset on units without a valid shipment record now clears customer settings and learned timing while keeping current credentials, pairing, identity, electrical calibration, statistics and stored service records. The portal explains the selected reset before confirmation and reports the result after settings are written.
+
 - Firmware update now uses the shared portal navigation and shows the selected ZIP, verified release details and a power warning before installation. Matching versions show **Reinstall firmware**.
 
 - The Diagnostic Recorder holds illumination steady until recording ends. This avoids repeated open-load errors from blinking when external LEDs are absent. Fault reporting remains active.

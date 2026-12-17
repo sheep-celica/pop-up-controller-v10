@@ -31,6 +31,7 @@ struct FactoryBaseline {
 
 // Capture the shipment state in the NVS partition labelled "factory_nvs".
 // The write is read back and checksummed before success is reported.
+bool has_factory_baseline();
 bool save_factory_baseline();
 
 // Load and validate the immutable shipment baseline.
