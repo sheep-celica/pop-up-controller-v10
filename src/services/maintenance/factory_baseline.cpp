@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+#include <esp_partition.h>
 #include <cstddef>
 #include <cstring>
 
@@ -95,6 +96,12 @@ namespace {
     {
         return value[0] == '\0' || preferences.putString(key, value) == std::strlen(value);
     }
+}
+
+bool has_factory_baseline_partition()
+{
+    return esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS,
+                                    kPartition) != nullptr;
 }
 
 bool has_factory_baseline()

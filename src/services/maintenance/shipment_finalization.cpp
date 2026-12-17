@@ -59,6 +59,8 @@ const char* get_shipment_finalization_failure_message()
         case ShipmentFinalizationFailure::POWER_CONFIGURATION: return "Could not reset power configuration.";
         case ShipmentFinalizationFailure::TIMING_CALIBRATION: return "Could not save the cleared pop-up timing calibration.";
         case ShipmentFinalizationFailure::WIFI_ENABLE: return "Could not enable Wi-Fi for the next boot.";
+        case ShipmentFinalizationFailure::MISSING_FACTORY_PARTITION:
+            return "Missing factory_nvs partition. Upload firmware and the partition table over USB without erasing flash. OTA cannot update the partition table.";
         case ShipmentFinalizationFailure::FACTORY_BASELINE: return "Could not save and verify the factory baseline.";
         default: return "";
     }
@@ -121,6 +123,13 @@ bool finalize_for_shipment()
     if (s_shipment_finalization_mode)
     {
         return fail(ShipmentFinalizationFailure::ALREADY_ACTIVE);
+    }
+
+    if (!has_factory_baseline_partition())
+    {
+        fail(ShipmentFinalizationFailure::MISSING_FACTORY_PARTITION);
+        LOG("Shipment finalization failed: %s", get_shipment_finalization_failure_message());
+        return false;
     }
 
     if (!diagnostics_clear()) return fail(ShipmentFinalizationFailure::DIAGNOSTICS);

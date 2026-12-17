@@ -1,5 +1,11 @@
 # Changes Since Last Release
 
+- Revision F in USB bench mode keeps movement inhibited while a motor driver signals a fault below 5 V, without recording a permanent lockout. At 5 V or above, a continuing driver fault must qualify for 200 ms. Position sensing and normal vehicle operation are unchanged.
+
+- Added a [USB reset script](firmware/build-and-flash.md#reset-while-keeping-identity-and-electrical-calibration) for calibrated ESP32-S3 controllers. It backs up both NVS partitions and keeps only locked manufacturing identity and electrical calibration.
+
+- Shipment finalization now checks for the factory NVS partition before clearing any data. The portal and serial log explain how to update older boards over USB. See [Build and Flash](firmware/build-and-flash.md#shipment-finalization-after-ota).
+
 - The Wi-Fi portal's Controller identity form now accepts Revision E, Revision E HotFix 1 and Revision E HotFix 2 alongside Revision F.
 - Both Revision E variants request an 18 dBm Wi-Fi transmit power limit at each access point start and log the result. All Wi-Fi builds log the limit reported by the driver.
 - Revision E now wakes both motor drivers when 12 V is applied after USB startup in bench mode. Current calibration waits for stable power and requires both driver fault inputs to be clear.

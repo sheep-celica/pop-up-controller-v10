@@ -18,6 +18,33 @@ Release bundles are produced automatically when a GitHub release is published. T
 
 Release bundles contain firmware images for every supported board environment. The application should identify the connected controller by board ID, read the bundle manifest, and flash the matching board image.
 
+## Shipment finalization after OTA
+
+An OTA update leaves the partition table unchanged. Boards originally flashed with the ESP32-S3 `default_8MB.csv` layout need a one-time USB upload to add `factory_nvs`. The current 8 MB table keeps operational NVS at `0x9000` with size `0x5000`, preserving controller identity and electrical calibrations. It uses the first 16 KiB of the old SPIFFS area for the factory record.
+
+For Revision F ESP32-S3, close the serial monitor and run `pio run -e pop-up-controller-v10-rev-f-esp32-s3 -t upload`. Do not erase flash or clear NVS. Check the identity and calibration values after reboot, then retry shipment finalization. A successful run clears test records, settings and learned timing.
+
+## Reset while keeping identity and electrical calibration
+
+Use [reset_keep_calibration.py](../../scripts/reset_keep_calibration.py) on a powered bench with native USB, the current 8 MB ESP32-S3 partition table and unencrypted flash. Close the serial monitor. Both preview and reset reboot the board. Keep power connected throughout.
+
+From the repository root in PowerShell, preview the stored values first. Replace COM17 with the application port. The PlatformIO Python environment needs pyserial and esptool 4.11.0, which the script also looks for in the PlatformIO packages directory.
+
+```powershell
+$python = "$HOME\.platformio\penv\Scripts\python.exe"
+& $python scripts/reset_keep_calibration.py --port COM17
+```
+
+Check the serial number, locked manufacturing details, battery constants and both motor scales and offsets. To apply, use the displayed serial number in place of 1043.
+
+```powershell
+& $python scripts/reset_keep_calibration.py --port COM17 --apply 1043
+```
+
+The script requires a complete locked identity and all six calibration values. It writes and checks private backups in `~/PopupControllerBackups` before replacing operational NVS. Use `--backup-dir` to choose another private location. Keep these files secure because they can contain credentials. The script verifies the replacement byte for byte before erasing and verifying the factory partition. If interrupted during writing, keep the backup for recovery. Use `--bootloader` with the download port if the board is already in download mode.
+
+This clears pairing, settings, learned timing, statistics, diagnostics, fault history, Wi-Fi ID and password, and any shipment baseline. After reboot, verify with `printEverything`, `printBatteryVoltageCalibration` and `printMotorCurrentCalibration`. Look for a new open Wi-Fi network. Shipment finalization generates a password before saving the baseline, so even a failed attempt can enable a password on the next boot.
+
 ## Developer Path
 
 If you want to build from source, this is a PlatformIO project with one environment per supported board target.

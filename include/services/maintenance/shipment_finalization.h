@@ -28,6 +28,7 @@ enum class ShipmentFinalizationFailure : unsigned char
     TIMING_CALIBRATION,
     WIFI_ENABLE,
     FACTORY_BASELINE,
+    MISSING_FACTORY_PARTITION,
 };
 
 ShipmentFinalizationStatus get_shipment_finalization_status();

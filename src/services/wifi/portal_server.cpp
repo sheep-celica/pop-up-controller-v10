@@ -1078,6 +1078,7 @@ namespace
             case ShipmentFinalizationFailure::POWER_CONFIGURATION: return "power_configuration";
             case ShipmentFinalizationFailure::TIMING_CALIBRATION: return "timing_calibration";
             case ShipmentFinalizationFailure::WIFI_ENABLE: return "wifi_enable";
+            case ShipmentFinalizationFailure::MISSING_FACTORY_PARTITION: return "missing_factory_partition";
             case ShipmentFinalizationFailure::FACTORY_BASELINE: return "factory_baseline";
             default: return "none";
         }
