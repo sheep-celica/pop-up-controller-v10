@@ -457,7 +457,9 @@ namespace
             !is_digits_only(date.substring(0, 4) + date.substring(5, 7) + date.substring(8, 10)) ||
             product_serial.length() > 12 || !is_digits_only(product_serial) ||
             board_serial.length() > 39 || !is_board_serial_form_value(board_serial) ||
-            board_revision != "Revision F" || car_model != "T18 Toyota Celica")
+            (board_revision != "Revision E" && board_revision != "Revision E HotFix 1" &&
+             board_revision != "Revision E HotFix 2" && board_revision != "Revision F") ||
+            car_model != "T18 Toyota Celica")
         {
             s_http.send(400, "application/json", "{\"error\":\"Invalid identity field\"}");
             return;

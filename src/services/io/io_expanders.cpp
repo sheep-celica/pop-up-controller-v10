@@ -509,7 +509,7 @@ void update_external_expander_runtime_state()
         static_cast<unsigned>(s_external_expander_i2c_address));
 }
 
-void update_fault_expander_runtime_state()
+void update_fault_expander_runtime_state(bool force)
 {
     if (!config::features::HAS_FAULT_EXPANDER || !s_fault_expander_connected)
     {
@@ -517,7 +517,7 @@ void update_fault_expander_runtime_state()
     }
 
     const uint32_t now_ms = millis();
-    if (now_ms < s_next_fault_expander_poll_ms)
+    if (!force && now_ms < s_next_fault_expander_poll_ms)
     {
         return;
     }

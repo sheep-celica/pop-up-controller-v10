@@ -11,6 +11,7 @@
 #include "services/io/i2c_bus.h"
 #include "services/io/io_expanders.h"
 #include "services/io/leds.h"
+#include "services/io/motors.h"
 #include "services/io/power.h"
 #include "services/io/remote_module.h"
 #include "services/logging/logging.h"
@@ -86,6 +87,10 @@ void loop()
     const uint32_t now_ms = millis();
 
     update_external_expander_runtime_state();
+    if (is_controller_bench_mode_enabled())
+    {
+        update_bench_motor_power(now_ms);
+    }
     update_fault_expander_runtime_state();
     inputs_manager.sample_inputs(now_ms);
     if (config::features::HAS_DEBUG_BUTTON)

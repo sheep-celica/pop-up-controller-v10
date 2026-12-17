@@ -8,11 +8,16 @@
 
 namespace config 
 {
-#ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
     namespace wifi {
-        constexpr uint32_t BENCH_START_DELAY_MS = 2000;
-    }
+#if defined(POPUP_CONTROLLER_BOARD_REV_E) || defined(POPUP_CONTROLLER_BOARD_REV_E_ESP32_S3)
+        constexpr int8_t MAX_TX_POWER_QUARTER_DBM = 16.5 * 4;
+#else
+        constexpr int8_t MAX_TX_POWER_QUARTER_DBM = 0; // Keep the driver default.
 #endif
+#ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
+        constexpr uint32_t BENCH_START_DELAY_MS = 2000;
+#endif
+    }
 
     constexpr uint32_t REMOTE_INPUT_SAMPLE_MS = 10;
     constexpr uint32_t REMOTE_INPUT_DEBOUNCE_MS = 20;
@@ -131,6 +136,8 @@ namespace config
     {
         namespace drv8243
         {
+            constexpr uint32_t BENCH_POWER_POLL_MS              = 50;
+            constexpr float BENCH_POWER_OFF_V                  = 5.0f;
             constexpr uint32_t PWM_FREQUENCY_HZ                 = 1000;
             constexpr uint8_t  PWM_RESOLUTION_BITS              = 8;
             constexpr uint8_t  LEDC_CHANNEL_RH                  = 2;

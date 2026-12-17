@@ -21,7 +21,7 @@ extern ADS7138 internal_ads;
 // Public functions
 void setup_io_expanders();
 void update_external_expander_runtime_state();
-void update_fault_expander_runtime_state();
+void update_fault_expander_runtime_state(bool force = false);
 bool is_external_expander_connected();
 uint8_t get_external_expander_i2c_address();
 bool read_external_expander_pin(IoExpanderPin pin);

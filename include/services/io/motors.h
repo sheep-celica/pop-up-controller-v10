@@ -47,6 +47,7 @@ extern MotorController LH_MOTOR;
 #endif
 
 bool setup_motors();
+void update_bench_motor_power(uint32_t now_ms);
 void update_motors();
 void prepare_motors_for_sleep();
 void clear_motor_stall_faults();

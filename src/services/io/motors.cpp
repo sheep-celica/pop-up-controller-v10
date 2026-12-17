@@ -7,6 +7,16 @@
 #include "services/io/io_expanders.h"
 #include "services/logging/logging.h"
 #include "services/pop_up_control/pop_up_control.h"
+#include "services/utilities/controller_status.h"
+#include "services/utilities/utilities.h"
+
+#if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER && !POPUP_CONTROLLER_BOARD_USES_DRV8873_MOTOR_DRIVER
+#include "services/io/bench_driver_power.h"
+namespace {
+    BenchDriverPower bench_power;
+    bool drivers_initialized = false;
+}
+#endif
 
 #if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER
 namespace {
@@ -195,13 +205,28 @@ namespace {
         const auto driver_fault = (&motor == &RH_DRV8243_MOTOR)
             ? FaultExpanderSignal::RH_MOTOR_FAULT
             : FaultExpanderSignal::LH_MOTOR_FAULT;
+        const char* failure = nullptr;
+#if !POPUP_CONTROLLER_BOARD_USES_DRV8873_MOTOR_DRIVER
+        if (is_controller_bench_mode_enabled()) {
+            if (!drivers_initialized || !bench_power.ready()) {
+                failure = "motor_power_not_ready";
+            } else if (is_fault_expander_signal_active(FaultExpanderSignal::RH_MOTOR_FAULT) ||
+                       is_fault_expander_signal_active(FaultExpanderSignal::LH_MOTOR_FAULT) ||
+                       !is_fault_expander_connected()) {
+                failure = "motor_driver_fault";
+            }
+        } else
+#endif
         if (is_fault_expander_connected() && is_fault_expander_signal_active(driver_fault)) {
+            failure = "motor_driver_fault";
+        }
+        if (failure) {
             if (result) {
                 *result = {};
                 result->duration_ms = duration_ms;
-                result->reason = "motor_driver_fault";
+                result->reason = failure;
             }
-            LOG("MOTOR_CAL_RESULT motor=%s status=failed reason=motor_driver_fault", name);
+            LOG("MOTOR_CAL_RESULT motor=%s status=failed reason=%s", name, failure);
             return false;
         }
         if (result) {
@@ -586,6 +611,9 @@ bool setup_motors()
         // startup fault polling reflects real hardware faults instead of the
         // pre-wake state.
         RH_DRV8243_MOTOR.wake_up_impulse();
+#if !POPUP_CONTROLLER_BOARD_USES_DRV8873_MOTOR_DRIVER
+        drivers_initialized = true;
+#endif
         load_current_calibration(
             RH_DRV8243_MOTOR,
             "RH",
@@ -615,6 +643,24 @@ bool setup_motors()
     const bool rh_ok = RH_MOTOR.begin();
     const bool lh_ok = LH_MOTOR.begin();
     return rh_ok && lh_ok;
+#endif
+}
+
+void update_bench_motor_power(uint32_t now_ms)
+{
+#if POPUP_CONTROLLER_BOARD_USES_DRV8243_MOTOR_DRIVER && !POPUP_CONTROLLER_BOARD_USES_DRV8873_MOTOR_DRIVER
+    static uint32_t last_sample_ms = 0;
+    if (!drivers_initialized || now_ms - last_sample_ms < config::motors::drv8243::BENCH_POWER_POLL_MS) return;
+    last_sample_ms = now_ms;
+    if (!bench_power.sample(read_battery_voltage())) return;
+
+    RH_DRV8243_MOTOR.coast();
+    LH_DRV8243_MOTOR.coast();
+    RH_DRV8243_MOTOR.wake_up_impulse(); // Shared nSLEEP acknowledges VM power-up.
+    update_fault_expander_runtime_state(true);
+    LOG("Bench power detected. DRV8243 wake pulse sent.");
+#else
+    (void)now_ms;
 #endif
 }
 

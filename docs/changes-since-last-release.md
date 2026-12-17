@@ -1,5 +1,9 @@
 # Changes Since Last Release
 
+- The Wi-Fi portal's Controller identity form now accepts Revision E, Revision E HotFix 1 and Revision E HotFix 2 alongside Revision F.
+- Both Revision E variants request an 18 dBm Wi-Fi transmit power limit at each access point start and log the result. All Wi-Fi builds log the limit reported by the driver.
+- Revision E now wakes both motor drivers when 12 V is applied after USB startup in bench mode. Current calibration waits for stable power and requires both driver fault inputs to be clear.
+
 - Factory reset on units without a valid shipment record now clears customer settings and learned timing while keeping current credentials, pairing, identity, electrical calibration, statistics and stored service records. The portal explains the selected reset before confirmation and reports the result after settings are written.
 
 - Firmware update now uses the shared portal navigation and shows the selected ZIP, verified release details and a power warning before installation. Matching versions show **Reinstall firmware**.

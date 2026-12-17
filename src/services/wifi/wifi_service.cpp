@@ -11,6 +11,7 @@
 
 #if POPUP_CONTROLLER_FEATURE_WIFI
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #endif
@@ -27,6 +28,26 @@ namespace
 
 #if POPUP_CONTROLLER_FEATURE_WIFI
     TaskHandle_t s_task = nullptr;
+
+    void configure_tx_power()
+    {
+        constexpr int8_t limit = config::wifi::MAX_TX_POWER_QUARTER_DBM;
+        if (limit > 0)
+        {
+            const esp_err_t result = esp_wifi_set_max_tx_power(limit);
+            LOG("Wi-Fi TX limit requested=%.2f dBm, set=%s.", limit / 4.0, esp_err_to_name(result));
+        }
+        int8_t actual = 0;
+        const esp_err_t result = esp_wifi_get_max_tx_power(&actual);
+        if (result == ESP_OK)
+        {
+            LOG("Wi-Fi TX limit readback=%.2f dBm.", actual / 4.0);
+        }
+        else
+        {
+            LOG("Wi-Fi TX limit readback failed: %s.", esp_err_to_name(result));
+        }
+    }
 
     bool start_radio()
     {
@@ -52,6 +73,7 @@ namespace
             LOG("Wi-Fi SoftAP start failed.");
             return false;
         }
+        configure_tx_power();
 #ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
         LOG("Access point started. Starting portal.");
 #endif

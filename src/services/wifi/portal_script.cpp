@@ -594,7 +594,11 @@ const char APP_JS[] = R"JS((function () {
     function showFailure(side, data) {
       var message = "Test failed: " + (data.reason || "unknown");
       if (data.reason === "motor_driver_fault") {
-        state(side, "Test blocked by an active " + side.toUpperCase() + " motor driver fault. Check Diagnostics.", "warn");
+        state(side, "Test blocked. Check both motor driver fault inputs in Diagnostics.", "warn");
+        return;
+      }
+      if (data.reason === "motor_power_not_ready") {
+        state(side, "Motor power isn't ready. Check the 12 V supply, wait a moment and retry.", "warn");
         return;
       }
       if (data.reason === "signal_too_small") {
@@ -638,7 +642,8 @@ const char APP_JS[] = R"JS((function () {
       '<h2>Production identity</h2><div class="battery-cal-constants"><div><label class="battery-cal-label" for="identity-date">Manufacture date</label><div class="battery-cal-number"><input id="identity-date" name="manufacture_date" type="date" value="' + localIsoDate() + '" required></div></div>' +
       '<div><label class="battery-cal-label" for="identity-product-serial">Product serial</label><div class="battery-cal-number"><input id="identity-product-serial" name="serial_number" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="12" autocomplete="off" required></div></div>' +
       '<div><label class="battery-cal-label" for="identity-board-serial">Board serial</label><div class="battery-cal-number"><input id="identity-board-serial" name="board_serial" type="text" pattern="[A-Za-z0-9_]+" maxlength="39" autocomplete="off" required></div></div>' +
-      '<div><label class="battery-cal-label" for="identity-board-revision">Board revision</label><div class="battery-cal-number"><select id="identity-board-revision" name="board_revision"><option selected>Revision F</option></select></div></div>' +
+      '<div><label class="battery-cal-label" for="identity-board-revision">Board revision</label><div class="battery-cal-number"><select id="identity-board-revision" name="board_revision">' +
+      '<option>Revision E</option><option>Revision E HotFix 1</option><option>Revision E HotFix 2</option><option selected>Revision F</option></select></div></div>' +
       '<div><label class="battery-cal-label" for="identity-car">Intended car</label><div class="battery-cal-number"><select id="identity-car" name="car_model"><option selected>T18 Toyota Celica</option></select></div></div></div></form>' +
       '<section class="battery-cal-section"><h2>Controller details</h2>' + fixedRows + '</section>' +
       '<button class="button primary wide battery-cal-save" id="identity-save" type="button">Save identity</button><p class="battery-cal-notice" id="identity-notice" role="status" hidden></p>' +
