@@ -2,6 +2,9 @@
 #include "services/io/io_expanders.h"
 #include "config.h"
 #include "services/io/leds.h"
+#include "services/io/bench_driver_power.h"
+#include "services/utilities/controller_status.h"
+#include "services/utilities/utilities.h"
 #include "services/logging/logging.h"
 #include "services/pop_up_control/pop_up_control.h"
 #include "services/io/remote_module.h"
@@ -533,6 +536,10 @@ void update_fault_expander_runtime_state(bool force)
         return;
     }
 
+#if POPUP_CONTROLLER_BOARD_USES_DRV8873_MOTOR_DRIVER
+    const bool bench = is_controller_bench_mode_enabled();
+    const float bench_voltage = bench ? read_battery_voltage() : 0.0f;
+#endif
     bool rh_fault_pending = false;
     bool lh_fault_pending = false;
 
@@ -569,12 +576,20 @@ void update_fault_expander_runtime_state(bool force)
             continue;
         }
 
-        if (s_fault_signal_active_since_ms[index] == 0)
-        {
-            s_fault_signal_active_since_ms[index] = now_ms;
-        }
+        auto& active_since = s_fault_signal_active_since_ms[index];
+        if (active_since == 0) active_since = now_ms;
 
-        if (static_cast<uint32_t>(now_ms - s_fault_signal_active_since_ms[index]) <
+#if POPUP_CONTROLLER_BOARD_USES_DRV8873_MOTOR_DRIVER
+        if ((signal == FaultExpanderSignal::RH_MOTOR_FAULT ||
+             signal == FaultExpanderSignal::LH_MOTOR_FAULT) &&
+            defer_driver_fault(bench, bench_voltage, active_since))
+        {
+            if (affected_pop_up == PopUpId::RH) rh_fault_pending = true;
+            else lh_fault_pending = true;
+            continue;
+        }
+#endif
+        if (static_cast<uint32_t>(now_ms - active_since) <
             config::utilities::FAULT_QUALIFICATION_MS)
         {
             if (inhibits_motor)
