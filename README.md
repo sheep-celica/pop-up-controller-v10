@@ -23,7 +23,7 @@ This controller is designed for 5th generation Toyota Celica T18 models as a dir
 Most of the above mentioned cars had multiple light retractor relays depending on the configuration.  
 Some of these relays are quite different (12-pin vs 18-pin connectors for example)  
 
-On older vehicles like the A60 Celica the system is split up into 2 or 3 different modules. My controller could stil somewhat work here, but individual headlight winking would require significant effort (almost always routing additional wires between engine bay and the cabin)
+On older vehicles like the A60 Celica the system is split up into 2 or 3 different modules. My controller could still somewhat work here, but individual headlight winking would require significant effort (almost always routing additional wires between engine bay and the cabin)
 
 Here is a list of relay part numbers that I found + compability evaluation
 
