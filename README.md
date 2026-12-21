@@ -23,7 +23,7 @@ This controller is designed for 5th generation Toyota Celica T18 models as a dir
 Most of the above mentioned cars had multiple light retractor relays depending on the configuration.  
 Some of these relays are quite different (12-pin vs 18-pin connectors for example)  
 
-On older vehicles like the A60 Celica the system is split up into 2 or 3 different modules. My controller could stil somewhat work here, but individual headlight winking would require significant effort (almost always routing additional wires between engine bay and the cabin)
+On older vehicles like the A60 Celica the system is split up into 2 or 3 different modules. My controller could still somewhat work here, but individual headlight winking would require significant effort (almost always routing additional wires between engine bay and the cabin)
 
 Here is a list of relay part numbers that I found + compability evaluation
 
@@ -61,10 +61,7 @@ Some notable hardware in the current design:
 
 ## Wi-Fi Portal
 
-Revision F ESP32-S3 and experimental Revision E builds (ESP32 and ESP32-S3) provide a Wi-Fi portal.
-
-**First boot** ? A controller without a stored Wi-Fi password starts an open network. On an isolated bench, set a password under Configuration ? Wi-Fi, restart and verify that the network requires it.
-
+Revision F boards broadcast a Wi-Fi network that can be connected to.
 After connecting to the network, the following web page can be accessed in a browser  
 
 `http://controller.local/`
