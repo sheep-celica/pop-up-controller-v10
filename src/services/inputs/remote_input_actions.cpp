@@ -5,6 +5,7 @@
 #include <atomic>
 
 #include "config.h"
+#include "services/inputs/light_switch_service.h"
 #include "services/inputs/logic/light_switch_up.h"
 #include "services/inputs/remote_input_pins.h"
 #include "services/io/remote_module.h"
@@ -113,6 +114,19 @@ void trigger_remote_input_action(uint8_t input)
 
 void update_remote_module_inputs()
 {
+    // Leave the press in the receiver's pending slot while OFF settles at
+    // startup. Repeated frames from a held button won't generate another press.
+    static const uint32_t started_ms = millis();
+    static bool settling = true;
+    if (settling) {
+        const uint32_t now_ms = millis();
+        const uint32_t delay_ms = get_light_switch_off_delay_ms();
+        settling = now_ms - started_ms < delay_ms &&
+            !is_light_switch_active() && !is_light_switch_off_for(delay_ms, now_ms) &&
+            !are_remote_inputs_with_headlights_allowed();
+        if (settling) return;
+    }
+
     uint8_t physical_button = 0;
     while (consume_remote_module_button_press(physical_button)) {
         trigger_remote_input_action(physical_button);

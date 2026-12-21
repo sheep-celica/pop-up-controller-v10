@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- Revision F now keeps a paired remote press received during startup while the light switch is settling in OFF. Holding the button through wake-up no longer requires a second press after the OFF delay.
+
 - Revision F in USB bench mode keeps movement inhibited while a motor driver signals a fault below 5 V, without recording a permanent lockout. At 5 V or above, a continuing driver fault must qualify for 200 ms. Position sensing and normal vehicle operation are unchanged.
 
 - Added a [USB reset script](firmware/build-and-flash.md#reset-while-keeping-identity-and-electrical-calibration) for calibrated ESP32-S3 controllers. It backs up both NVS partitions and keeps only locked manufacturing identity and electrical calibration.
