@@ -6,7 +6,7 @@ namespace firmware_update_page
 {
 static const char HTML[] PROGMEM = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Firmware update</title><link rel="stylesheet" href="/assets/config.css"><link rel="stylesheet" href="/assets/app.css">
+<title>Firmware update</title><link rel="stylesheet" href="/assets/config.css?v=)HTML" BUILD_TIMESTAMP R"HTML("><link rel="stylesheet" href="/assets/app.css?v=)HTML" BUILD_TIMESTAMP R"HTML(">
 </head><body><main class="shell">
 <header class="subheader">
 <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/"><span aria-hidden="true">&#8592;</span><span>Pop-up Controller</span></a><span aria-hidden="true">&#8250;</span><span aria-current="page">Firmware update</span></nav>

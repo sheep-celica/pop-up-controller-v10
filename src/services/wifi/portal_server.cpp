@@ -250,25 +250,24 @@ namespace
         return String(reading.celsius, 1) + " \xC2\xB0" "C";
     }
 
+    void set_asset_cache_policy()
+    {
+        // Old pages may request an asset from a different firmware build.
+        const bool current = s_http.arg("v") == BUILD_TIMESTAMP;
+        s_http.sendHeader("Cache-Control", current
+            ? "public, max-age=31536000, immutable"
+            : "no-cache");
+    }
+
     void send_asset(const char* content_type, const char* content)
     {
-        s_http.sendHeader("Cache-Control", "public, max-age=3600");
+        set_asset_cache_policy();
         s_http.send_P(200, content_type, content);
     }
 
-    void send_revalidated_asset(const char* content_type, const char* content)
+    void set_html_cache_policy()
     {
-        const String etag = String('"') + get_current_build_timestamp() + '"';
-        if (s_http.hasHeader("If-None-Match") && s_http.header("If-None-Match") == etag)
-        {
-            s_http.sendHeader("Cache-Control", "no-cache");
-            s_http.sendHeader("ETag", etag);
-            s_http.send(304, content_type, "");
-            return;
-        }
-        s_http.sendHeader("Cache-Control", "no-cache");
-        s_http.sendHeader("ETag", etag);
-        s_http.send_P(200, content_type, content);
+        s_http.sendHeader("Cache-Control", "no-store");
     }
 
     void send_page(const char* page)
@@ -276,6 +275,7 @@ namespace
         String html(portal_assets::PAGE_HTML);
         html.replace("__PAGE__", page);
         html.replace("__FW__", get_current_build_version());
+        set_html_cache_policy();
         s_http.send(200, "text/html; charset=utf-8", html);
     }
 
@@ -630,6 +630,7 @@ namespace
     {
         String html(portal_assets::INDEX_HTML);
         html.replace("__FW__", get_current_build_version());
+        set_html_cache_policy();
         s_http.send(200, "text/html; charset=utf-8", html);
     }
 
@@ -1812,11 +1813,11 @@ namespace
             css += portal_assets::CONFIG_POPUP_CSS;
             css += portal_assets::CONFIG_TIMING_CSS;
             css += portal_assets::PORTAL_PAGE_CSS;
-            s_http.sendHeader("Cache-Control", "no-cache");
+            set_asset_cache_policy();
             s_http.send(200, "text/css; charset=utf-8", css);
         });
         s_http.on("/assets/app.js", HTTP_GET, [] {
-            send_revalidated_asset("application/javascript; charset=utf-8", portal_assets::APP_JS);
+            send_asset("application/javascript; charset=utf-8", portal_assets::APP_JS);
         });
         const char* pages[] = {"statistics", "manufacturing", "errors", "configuration", "configuration-pop-up", "configuration-adjustments", "configuration-inputs", "configuration-safety", "configuration-power", "configuration-calibration", "configuration-wifi", "diagnostic-recorder", "diagnostics"};
         for (const char* page : pages)
@@ -1869,14 +1870,17 @@ namespace
         s_http.on("/api/remote", HTTP_GET, send_remote_status);
         s_http.on("/api/remote/pair", HTTP_POST, start_remote_pairing);
 #if POPUP_CONTROLLER_FEATURE_WEB_OTA
-        s_http.on("/firmware", HTTP_GET, [] { s_http.send_P(200, "text/html; charset=utf-8", firmware_update_page::HTML); });
+        s_http.on("/firmware", HTTP_GET, [] {
+            set_html_cache_policy();
+            s_http.send_P(200, "text/html; charset=utf-8", firmware_update_page::HTML);
+        });
         s_http.on("/api/update/application", HTTP_POST, finish_firmware_upload, handle_firmware_upload);
         s_http.on("/api/update/reboot", HTTP_POST, request_update_reboot);
 #else
         s_http.on("/firmware", HTTP_GET, [] { s_http.send(404, "text/plain", "Web firmware update is not supported on this board."); });
 #endif
         s_http.on("/generate_204", HTTP_GET, [] { s_http.sendHeader("Location", "/", true); s_http.send(302); });
-        s_http.on("/hotspot-detect.html", HTTP_GET, [] { send_asset("text/html; charset=utf-8", portal_assets::INDEX_HTML); });
+        s_http.on("/hotspot-detect.html", HTTP_GET, send_home);
         s_http.onNotFound([] { s_http.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true); s_http.send(302); });
     }
 }

@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- After a firmware update, a normal reload picks up the latest Wi-Fi portal pages, styles and scripts. The browser can reuse styles and scripts between pages on the same build.
+
 - Revision F now keeps a paired remote press received during startup while the light switch is settling in OFF. Holding the button through wake-up no longer requires a second press after the OFF delay.
 
 - Revision F in USB bench mode keeps movement inhibited while a motor driver signals a fault below 5 V, without recording a permanent lockout. At 5 V or above, a continuing driver fault must qualify for 200 ms. Position sensing and normal vehicle operation are unchanged.
