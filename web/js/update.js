@@ -1,40 +1,4 @@
-#pragma once
 
-#include <Arduino.h>
-
-namespace firmware_update_page
-{
-static const char HTML[] PROGMEM = R"HTML(<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Firmware update</title><link rel="stylesheet" href="/assets/config.css?v=)HTML" BUILD_TIMESTAMP R"HTML("><link rel="stylesheet" href="/assets/app.css?v=)HTML" BUILD_TIMESTAMP R"HTML(">
-</head><body><main class="shell">
-<header class="subheader">
-<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/"><span aria-hidden="true">&#8592;</span><span>Pop-up Controller</span></a><span aria-hidden="true">&#8250;</span><span aria-current="page">Firmware update</span></nav>
-<div class="title-row"><h1>Firmware update</h1></div>
-<div id="device" class="subtitle">Reading controller status&hellip;</div>
-</header>
-<section class="panel">
-<div class="section-title"><div><h2>Release bundle</h2><small>Select the release ZIP downloaded from GitHub.</small></div></div>
-<label class="file-picker">
-<input id="bundle" type="file" accept=".zip,application/zip" aria-label="Select release ZIP" disabled>
-<svg width="22" height="26" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 2h12l6 6v18H3z M15 2v7h6 M10 2v13" stroke-linejoin="round"/><path d="M8 5h4M8 8h4M8 11h4M9 15h2l1 5H8z"/></svg>
-<span id="filename">No file selected</span><span class="button" id="choose">Choose file</span>
-</label>
-<p id="message" role="status" hidden></p>
-</section>
-<section class="panel" id="details" hidden>
-<div class="section-title wrap"><div><h2 id="release"></h2><small id="comparison"></small></div>
-<span class="badge good">&#10003;&nbsp; Bundle verified</span></div>
-<div class="data-list">
-<div class="data-row"><span>Target</span><output id="target"></output></div>
-<div class="data-row"><span>Image size</span><output id="size"></output></div>
-<div class="data-row"><span>SHA-256</span><output id="hash"></output></div>
-</div>
-<p class="notice"><strong>&#9888;&#xfe0e;&nbsp; Keep the controller powered on throughout the update.</strong></p>
-<progress id="progress" aria-label="Upload progress" max="100" value="0" hidden></progress>
-<div class="action-row end"><button class="button primary" id="install" disabled>Install firmware</button></div>
-</section>
-</main><script>
 let device,firmware,firmwareMeta;const $=s=>document.querySelector(s);
 function notice(text,kind=''){const n=$('#message');if($('#details').hidden) $('.file-picker').after(n);else $('#progress').before(n);n.textContent=text;n.className=kind?'notice '+kind:'subtitle';n.hidden=false}
 function check(r){if(!r.ok)return r.text().then(t=>{throw Error(t||r.statusText)});return r}
@@ -71,5 +35,3 @@ $('#bundle').onchange=async e=>{
 };
 $('#install').onclick=()=>{if(!confirm('Install this firmware and restart the controller?'))return;const x=new XMLHttpRequest(),form=new FormData();form.append('image',new Blob([firmware]),'firmware.bin');x.open('POST',`/api/update/application?board=${encodeURIComponent(firmwareMeta.board)}&size=${firmwareMeta.size}&sha256=${firmwareMeta.sha256}`);x.upload.onprogress=e=>{if(e.lengthComputable){$('#progress').hidden=false;$('#progress').value=e.loaded/e.total*100}};x.onload=async()=>{if(x.status<200||x.status>=300){notice(x.responseText||'Upload failed','error');$('#progress').hidden=true;$('#bundle').disabled=false;$('#install').disabled=false;return}notice('Firmware verified. Restarting controller...','success');try{await fetch('/api/update/reboot',{method:'POST'}).then(check)}catch(_){}setTimeout(()=>location.href='/',7000)};x.onerror=()=>{notice('Connection lost during upload','error');$('#progress').hidden=true;$('#bundle').disabled=false;$('#install').disabled=false};$('#install').disabled=true;$('#bundle').disabled=true;notice('Uploading firmware...');x.send(form)};
 (async()=>{try{device=await fetch('/api/status').then(check).then(r=>r.json());device.board_id=device.board_id;device.bench_mode=true;$('#device').textContent=`${device.board_name} · Installed version ${device.firmware}`;$('#bundle').disabled=false}catch(e){notice(e.message,'error');$('#bundle').disabled=true}})();
-</script></body></html>)HTML";
-}

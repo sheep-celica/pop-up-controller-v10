@@ -1,0 +1,4 @@
+.hero{justify-content:space-between}
+.fw-version{flex-direction:column;align-items:center;text-align:center;line-height:1.25}
+.fw-version small{color:#b9bbc0;font-size:.58rem;letter-spacing:.08em;text-transform:uppercase}
+.statistics .nav-icon{background:#3d3220;color:#ffd166}

@@ -1,8 +1,4 @@
-#include "services/wifi/portal_assets.h"
-
-namespace portal_assets
-{
-const char APP_JS[] = R"JS((function () {
+(function () {
   "use strict";
 
   var page = document.body.getAttribute("data-page");
@@ -1413,5 +1409,4 @@ const char APP_JS[] = R"JS((function () {
 
   loadPage();
   if (page === "diagnostics") setInterval(loadPage, 3000);
-}());)JS";
-}
+}());

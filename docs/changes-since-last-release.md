@@ -1,5 +1,6 @@
 # Changes Since Last Release
 
+- Firmware and offline preview now share [editable portal sources and a deterministic build](portal/visual-testing.md#editing-and-rebuilding-assets). The synthetic label preview uses the mobile viewport.
 - Developers can [preview the Wi-Fi portal offline](portal/visual-testing.md) with synthetic controller data and capture selected mobile and desktop states in a local review gallery.
 - The Markdown link checker skips links inside fenced code examples.
 

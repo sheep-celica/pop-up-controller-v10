@@ -7,7 +7,7 @@ Save as `docs/wifi-portal-plan.md`. Run blocks 1–4 in order, one fresh Codex s
 | Block | Deliverable | Status | Handoff |
 |---|---|---|---|
 | 1 | Offline preview, targeted screenshots and review rules | Complete | 8 portal, 12 other Python and 26 native tests passed. Markdown and gallery links checked. Inspected Safety advanced and Calibration customer/manufacturing at both sizes in `artifacts/portal-visual/20261226T232359415Z-9dabb3/`. Safety repeat `20261226T232401442Z-19aafb` identical. Existing small targets, tiny mobile chart labels and joined manufacturing Wi-Fi help text remain for UI review. No hardware checks or baseline approval. |
-| 2 | Readable frontend sources and production asset parity | Pending | — |
+| 2 | Readable frontend sources and production asset parity | Complete | Shared web bundle, all 5 builds, incremental rebuild, 3 Wi-Fi binaries, 13 portal, 12 other Python, 26 native tests and links passed. Rev E has 7,152 OTA bytes free. Inspected home, configuration, firmware and shipment-label defaults at both sizes in `artifacts/portal-visual/20261226T233005751Z-0e257f/` (identical to `20261226T232855857Z-87f988`). Rechecked label viewport fix in `20261226T233036169Z-a4a904`. Existing small breadcrumb and reset targets remain. No hardware checks or baseline approval. |
 | 3 | Shared design system, component gallery and regression comparisons | Pending | — |
 | 4 | Customer feedback and manufacturing workflow | Pending | — |
 

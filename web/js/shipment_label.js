@@ -1,4 +1,4 @@
-R"label(
+
 (() => {
   const values = document.getElementById('unit').dataset;
   const canvas = document.createElement('canvas');
@@ -70,4 +70,3 @@ R"label(
   document.getElementById('image').value = canvas.toDataURL('image/png');
   document.getElementById('label-job').submit();
 })();
-)label"

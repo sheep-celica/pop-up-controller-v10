@@ -1,60 +1,28 @@
-"""Adapter for the current firmware C++ raw literals."""
+"""Offline rendering of production portal assets."""
 from hashlib import sha256
 from pathlib import Path
 import re
 
+from portal_bundle import bundle
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "test/portal"
 WIFI = ROOT / "src/services/wifi"
-CSS = ("CONFIG_CSS", "CONFIG_POPUP_CSS", "CONFIG_TIMING_CSS", "PORTAL_PAGE_CSS")
-
-
-def literal(source, name, stamp):
-    start = re.search(rf'const char {name}\[\](?: PROGMEM)?\s*=\s*', source)
-    if not start:
-        raise ValueError(f"Missing asset {name}")
-    pos = start.end()
-    chunks = []
-    while True:
-        match = re.compile(r'R"(\w*)\(').match(source, pos)
-        if not match:
-            raise ValueError(f"Expected raw string in {name}")
-        end = ')' + match[1] + '"'
-        stop = source.index(end, match.end())
-        chunks.append(source[match.end():stop])
-        pos = stop + len(end)
-        if source.startswith(';', pos):
-            break
-        macro = re.compile(r'\s+BUILD_TIMESTAMP\s+').match(source, pos)
-        if not macro:
-            raise ValueError(f"Unknown literal boundary in {name}")
-        chunks.append(stamp)
-        pos = macro.end()
-    value = ''.join(chunks)
-    if not value.strip():
-        raise ValueError(f"Empty asset {name}")
-    return value
 
 
 class Assets:
     def __init__(self, status):
         self.version = status["firmware"]
-        source = "\n".join((WIFI / f"portal_{part}.cpp").read_text(encoding="utf8")
-                           for part in ("assets", "script", "config_styles", "page_styles", "timing_styles"))
-        update = (ROOT / "include/services/wifi/firmware_update_page.h").read_text(encoding="utf8")
-        stamp = status["build_timestamp"]
-        self.home = literal(source, "INDEX_HTML", stamp)
-        self.page = literal(source, "PAGE_HTML", stamp)
-        self.update = literal(update, "HTML", stamp)
-        label = ""
-        for file in ("qrcode", "shipment_label"):
-            raw = (WIFI / (file + ".inc")).read_text(encoding="utf8").strip()
-            label += literal("const char LABEL[] = " + raw + ";", "LABEL", stamp)
+        assets = bundle(status["build_timestamp"])
+        self.home = assets["INDEX_HTML"]
+        self.page = assets["PAGE_HTML"]
+        self.update = assets["FIRMWARE_HTML"]
         self.files = {
-            "/assets/config.css": "".join(literal(source, key, stamp) for key in CSS),
-            "/assets/app.css": literal(source, "APP_CSS", stamp),
-            "/assets/app.js": literal(source, "APP_JS", stamp),
-            "/assets/shipment-label.js": label,
+            "/assets/config.css": "".join(assets[key] for key in (
+                "CONFIG_CSS", "CONFIG_POPUP_CSS", "CONFIG_TIMING_CSS", "PORTAL_PAGE_CSS")),
+            "/assets/app.css": assets["APP_CSS"],
+            "/assets/app.js": assets["APP_JS"],
+            "/assets/shipment-label.js": assets["LABEL_JS"],
         }
         self.digest = sha256("\0".join([self.html("home"), self.html("template"),
                                        self.html("firmware"), *self.files.values()]).encode()).hexdigest()

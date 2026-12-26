@@ -4,6 +4,8 @@ namespace portal_assets
 {
     extern const char INDEX_HTML[];
     extern const char PAGE_HTML[];
+    extern const char FIRMWARE_HTML[];
+    extern const char LABEL_JS[];
     extern const char APP_CSS[];
     extern const char APP_JS[];
     extern const char CONFIG_CSS[];

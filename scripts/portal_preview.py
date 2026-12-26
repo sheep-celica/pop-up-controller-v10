@@ -241,7 +241,9 @@ class Preview:
         if path == "/preview-label" and not get and self.config["shipment_mode"]:
             image = dict(parse_qsl(body.decode())).get("image", "")
             if re.fullmatch("data:image/png;base64,[a-zA-Z0-9+/=]+", image):
-                return 200, f'<img id="preview" alt="Synthetic label" src="{image}">', "text/html"
+                html = ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
+                        f'<img id="preview" alt="Synthetic label" src="{image}">')
+                return 200, html, "text/html"
         key = path.removeprefix("/api/")
         if (path.startswith("/calibration/") or key in (MOTOR, BATTERY, IDENTITY, MOTOR+"/test",
                 MOTOR+"/save", SHIP, OVERRIDE, "/shipment-label")) and not self.config["manufacturing_access"]:

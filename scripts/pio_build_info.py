@@ -10,6 +10,7 @@ if str(scripts_dir) not in sys.path:
     sys.path.insert(0, str(scripts_dir))
 
 from build_info import resolve_build_info
+from portal_bundle import generate
 
 
 build_info = resolve_build_info(project_dir)
@@ -27,3 +28,8 @@ print(
     f"BUILD_TIMESTAMP={build_info['build_timestamp']}",
     flush=True,
 )
+
+# Run before dependency scanning. SCons tracks the included file by content.
+generated = Path(env.subst("$BUILD_DIR")) / "generated"
+generate(generated / "portal_assets.inc", build_info["build_timestamp"])
+env.Append(CPPPATH=[str(generated)])

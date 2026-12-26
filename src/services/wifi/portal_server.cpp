@@ -33,7 +33,6 @@
 #include "services/wifi/portal_assets.h"
 #include "services/wifi/portal_commands.h"
 #include "services/wifi/firmware_updater.h"
-#include "services/wifi/firmware_update_page.h"
 #include "services/wifi/wifi_service.h"
 #include "services/wifi/wifi_identity.h"
 
@@ -1814,11 +1813,7 @@ namespace
         s_http.on("/api/shipment-finalization", HTTP_GET, send_shipment_finalization_status);
         s_http.on("/api/shipment-finalization", HTTP_POST, request_shipment_finalization);
         s_http.on("/assets/shipment-label.js", HTTP_GET, [] {
-            static const char script[] PROGMEM =
-#include "qrcode.inc"
-#include "shipment_label.inc"
-            ;
-            s_http.send_P(200, "application/javascript", script);
+            s_http.send_P(200, "application/javascript", portal_assets::LABEL_JS);
         });
         s_http.on("/shipment-label", HTTP_GET, send_shipment_label_bridge);
         s_http.on("/api/diagnostic-recorder/status", HTTP_GET, recorder_status);
@@ -1849,7 +1844,7 @@ namespace
 #if POPUP_CONTROLLER_FEATURE_WEB_OTA
         s_http.on("/firmware", HTTP_GET, [] {
             set_html_cache_policy();
-            s_http.send_P(200, "text/html; charset=utf-8", firmware_update_page::HTML);
+            s_http.send_P(200, "text/html; charset=utf-8", portal_assets::FIRMWARE_HTML);
         });
         s_http.on("/api/update/application", HTTP_POST, finish_firmware_upload, handle_firmware_upload);
         s_http.on("/api/update/reboot", HTTP_POST, request_update_reboot);

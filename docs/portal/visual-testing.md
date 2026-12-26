@@ -20,7 +20,7 @@ python scripts/portal_preview.py --port 0 --case configuration-calibration@manuf
 
 Run one command at a time. Open the printed address (default http://127.0.0.1:8000/). Port 0 selects a free loopback port. Ctrl+C shuts down the server and discards changes. The case selects initial API data and the starting URL. Perform interactions manually, such as opening Safety settings and choosing Continue. The capture runner performs those steps automatically. Use only synthetic inputs. Never provide a controller address, real firmware, passwords, production exports or logs.
 
-The preview reads the embedded raw strings via [the adapter](../../scripts/portal_assets.py). Synthetic build metadata supplies the version and cache keys. Config, pop-up, timing and page styles concatenate in that order before app.css. The update page uses its own firmware header. The label bridge uses the embedded QR and label scripts with a synthetic form that posts back to the preview and displays the PNG locally. It cannot submit a printer job.
+The preview uses the same bundle as firmware with synthetic build metadata. See [editing and rebuilding assets](#editing-and-rebuilding-assets).
 
 The [preview](../../scripts/portal_preview.py) simulates polling and writes in memory. Role comes from the fixture. The device unlock mechanism is excluded. The capture runner restricts requests to its own server, blocks service workers and WebSockets and resets browser and server state for each view. Firmware upload uses an in-memory ZIP of dummy bytes. Reboot, shipment, recorder and export responses simulate browser feedback only. They cannot establish persistence, physical measurements, factory eligibility, complete export fidelity or successful device operations.
 
@@ -67,3 +67,40 @@ Each page supports `@default`. The ID is the URL without its leading slash excep
 | shipment-label | Synthetic unit attributes and label script | Local preview form only | Decoded label image |
 
 Timing tables are already visible in this firmware. The timing-expanded fixture supplies more rows. Safety provides shared delayed, unavailable and recovery cases. Recovery reloads after the expected outage. The progress fixture holds the upload response while the UI displays progress.
+
+## Editing and rebuilding assets
+
+Edit UTF-8 files in [web](../../web). Restart the preview after changes. The [bundle generator](../../scripts/portal_bundle.py) uses the Python standard library. Its SOURCES lists production files in concatenation order. HTML expands only listed INLINE paths such as `{{js/update.js}}` in place. Line endings normalize to LF. Duplicate styles remain separate. No minification or browser tools run during the build.
+
+Install [PlatformIO](../firmware/build-and-flash.md) and run from the checkout root in PowerShell. Use Rev E to exercise Wi-Fi on a 4 MB board. The default Rev C disables Wi-Fi.
+
+```powershell
+$pio = "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe"
+& $pio run -e pop-up-controller-v10-rev-e -t clean
+& $pio run -e pop-up-controller-v10-rev-e
+```
+
+The [pre-build hook](../../scripts/pio_build_info.py) reads all listed inputs before compilation and replaces `.pio/build/<environment>/generated/portal_assets.inc` only when content changes. Leave this generated file out of version control. Only [portal_assets.cpp](../../src/services/wifi/portal_assets.cpp) includes it. SCons tracks that dependency. Native tests skip generation. The timestamp normally changes on each build. To compare incremental builds set `$env:POP_UP_BUILD_TIMESTAMP='2026-01-01T00:00:00Z'` in a temporary PowerShell session for both builds. Close that session afterwards to avoid reusing cache keys.
+
+### Response contract
+
+- Home and shared pages substitute trusted firmware version and registered page IDs directly for `__FW__` and `__PAGE__` where present. The build timestamp fills versioned asset URLs. HTML uses UTF-8 and no-store.
+- Config, pop-up, timing and page CSS form /assets/config.css in that order. /assets/app.css follows, then template inline styles where present. /assets/app.js retains its single function scope and runs at the end of the body. Firmware uses its own inline update script. CSS and app JavaScript use text/css and application/javascript with UTF-8. A matching v query permits immutable public caching for one year. Other versions use no-cache.
+- /assets/shipment-label.js joins the licensed QR library and label closure in that order and retains application/javascript without explicit cache headers. The server still constructs the protected form dynamically. Only the preview substitutes a synthetic local form and displays its decoded PNG. The image-only result has a mobile viewport and the audit accepts a loaded synthetic label without body text.
+- The generator encodes non-ASCII UTF-8 bytes, quotes, question marks, backslashes and controls as fixed-width octal escapes in C++ strings. NUL, missing and blank inputs fail the build. Fixtures and browser code stay outside the production manifest.
+
+### Migration measurements
+
+Response body bytes with synthetic version 1.2.3 and the fixed timestamp above, excluding headers. Only CSS rule line breaks changed, including inline styles.
+
+| Response | Before | After |
+|---|---:|---:|
+| / | 3471 | 3485 |
+| /configuration | 6862 | 6932 |
+| /firmware | 9042 | 9042 |
+| /assets/config.css | 45981 | 46448 |
+| /assets/app.css | 5583 | 5657 |
+| /assets/app.js | 124606 | 124606 |
+| /assets/shipment-label.js | 23481 | 23481 |
+
+Rev E clean builds increased flash from 1,296,237 to 1,296,861 bytes (+624 for 625 added line breaks with alignment). Static RAM stayed at 70,260 bytes. firmware.bin grew from 1,302,944 to 1,303,568 bytes, leaving **7,152 bytes** in either [0x140000 OTA slot](../../partitions/popup_controller_4MB.csv). Check the actual binary before adding more assets. A fixed-timestamp repeat skipped asset compilation. Editing app.css and restoring it each rebuilt the asset object and the restored image matched clean build sizes. All ten NUL-terminated bundle values were found once each in the Rev E binary. Rev C stayed at 418,629 flash and 27,180 static RAM bytes.

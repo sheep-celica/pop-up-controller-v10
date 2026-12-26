@@ -12,7 +12,8 @@ from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from portal_assets import Assets, FIXTURES, WIFI, literal
+from portal_assets import Assets, FIXTURES, WIFI
+from portal_bundle import WEB
 from portal_preview import CASES, PATHS, PAGES, Preview, serve
 import portal_visual_test as visual
 
@@ -44,9 +45,31 @@ class PreviewTests(unittest.TestCase):
                 self.assertIn(path, self.preview.assets.files)
         self.assertIn("1.2.3", self.preview.assets.html("home"))
         self.assertEqual(self.preview.assets.files["/assets/config.css"], "".join(
-            literal((WIFI / f"portal_{file}_styles.cpp").read_text(encoding="utf8"), name, "")
-            for file, name in (("config", "CONFIG_CSS"), ("config", "CONFIG_POPUP_CSS"),
-                               ("timing", "CONFIG_TIMING_CSS"), ("page", "PORTAL_PAGE_CSS"))))
+            (WEB / "css" / name).read_text(encoding="utf8")
+            for name in ("config.css", "popup.css", "timing.css", "page.css")))
+
+    def test_asset_handlers(self):
+        routes = re.findall(r's_http.on\("(/assets/[^"]+)", HTTP_GET, (.*?)\}\);', self.server, re.S)
+        expected = {
+            "/assets/app.css": ["APP_CSS"],
+            "/assets/config.css": ["CONFIG_CSS", "CONFIG_POPUP_CSS", "CONFIG_TIMING_CSS", "PORTAL_PAGE_CSS"],
+            "/assets/app.js": ["APP_JS"],
+            "/assets/shipment-label.js": ["LABEL_JS"],
+        }
+        self.assertCountEqual([path for path, _ in routes], expected)
+        for path, handler in routes:
+            self.assertEqual(re.findall(r"portal_assets::(\w+)", handler), expected[path])
+            status, body, mime = self.preview.respond("GET", path)
+            self.assertEqual(status, 200)
+            self.assertEqual(body, self.preview.assets.files[path])
+            self.assertIn(mime, handler)
+
+    def test_label_result_viewport(self):
+        preview = Preview("shipment-label@default")
+        status, html, mime = preview.respond("POST", "/preview-label", b"image=data:image/png;base64,AAAA")
+        self.assertEqual((status, mime), (200, "text/html"))
+        self.assertIn("width=device-width", html)
+        self.assertIn('alt="Synthetic label"', html)
 
     def test_contracts(self):
         d = self.preview.data
@@ -88,11 +111,6 @@ class PreviewTests(unittest.TestCase):
                     self.assertIs(type(variant.data[api][field]), type(value[field]), (case, field))
 
     def test_bad_assets(self):
-        with self.assertRaisesRegex(ValueError, "Missing asset"):
-            literal("", "APP_JS", "")
-        for raw in ('R"CSS(x)JS";', 'R"CSS(x)CSS" UNKNOWN;'):
-            with self.assertRaises(ValueError):
-                literal("const char X[] = " + raw, "X", "")
         with self.assertRaises(ValueError):
             Assets.checked("__UNRESOLVED__")
 

@@ -8,7 +8,8 @@ async () => {
     Array.from(e.classList).map(c => "." + c).join(""))) + " " + e.offsetWidth + "×" + e.offsetHeight;
   if (doc.scrollWidth > doc.clientWidth + 1)
     errors.push("Page overflow " + doc.scrollWidth + " > " + doc.clientWidth);
-  if (!root.innerText.trim() || /Loading(?:\u2026|\.\.\.)|Connecting\.\.\.|Checking\.\.\.|NaN|undefined/.test(root.innerText))
+  const label = root.querySelector("img#preview[alt='Synthetic label']");
+  if ((!root.innerText.trim() && !label?.naturalWidth) || /Loading(?:\u2026|\.\.\.)|Connecting\.\.\.|Checking\.\.\.|NaN|undefined/.test(root.innerText))
     errors.push("Blank or unresolved content");
   const controls = "a[href],button,input,select,textarea,summary,[role=button]";
   for (const e of root.querySelectorAll("*")) {
