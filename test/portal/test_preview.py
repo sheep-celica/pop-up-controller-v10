@@ -27,7 +27,7 @@ class PreviewTests(unittest.TestCase):
         ids = re.findall(r'"([\w-]+)"', self.server.split("char* pages[] = {")[1].split("}")[0])
         paths = {"/" + name for name in ids}
         paths.update(re.findall(r's_http.on\("(/calibration/[^"]+)"', self.server))
-        self.assertEqual(set(PATHS), paths | {"/", "/firmware", "/shipment-label"})
+        self.assertEqual(set(PATHS), paths | {"/dev/components", "/", "/firmware", "/shipment-label"})
         self.assertEqual(len(CASES), len(set(CASES)))
         for page in PAGES:
             self.assertIn(page + "@default", CASES)
@@ -160,7 +160,7 @@ class PreviewTests(unittest.TestCase):
             execute.assert_not_called()
             with patch.object(sys, "argv", ["test", "--case", CASES[0], "--case", CASES[0]]):
                 visual.main()
-            execute.assert_called_once_with([CASES[0]])
+            execute.assert_called_once_with([CASES[0]], compare=False)
 
     def test_failure_reports(self):
         def fail():
@@ -183,11 +183,11 @@ class PreviewTests(unittest.TestCase):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             page.set_content("""<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
-                <div style="width:700px">Overflow</div><input>
+                <div style="width:700px">Overflow</div><input id="dup"><input id="dup">
                 <div style="width:10px;overflow:hidden">Clipped</div>
                 <button style="pointer-events:none">Hidden</button>""")
             errors = page.evaluate((FIXTURES / "audit.js").read_text(encoding="utf-8-sig"))["errors"]
-            for check in ("Page overflow", "Clipped", "Unnamed", "Obscured"):
+            for check in ("Duplicate ID", "Page overflow", "Clipped", "Unnamed", "Obscured"):
                 self.assertIn(check, str(errors))
 
 

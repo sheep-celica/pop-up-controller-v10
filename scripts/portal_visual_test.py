@@ -1,5 +1,6 @@
 """Capture explicit cases only. Reports are immutable across invocations."""
 import argparse
+from hashlib import sha256
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from html import escape
@@ -53,6 +54,9 @@ def prepare(page, preview, assertions):
     if key not in ("firmware", "shipment-label"):
         ready(f'body[data-page="{key}"]')
     ready(PAGES[key][0])
+    if key == "components" and state == "dialog":
+        activate("#discard")
+        ready("#discard-dialog[open]")
     if state == "advanced":
         safety = key == "configuration-safety"
         activate("#stall-expand" if safety else "#advanced-toggle")
@@ -182,15 +186,26 @@ def capture(browser, run, item, preview):
         context.on("response", response)
         context.on("requestfailed", lambda r: errors.append(f"{r.failure} {r.url.split('?')[0]}"))
         page = context.new_page()
+        page.clock.set_fixed_time(datetime(2026, 1, 1, tzinfo=timezone.utc))
         page.set_default_timeout(5000)
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error"
                 and not msg.text.startswith("Failed to load resource:") else None)
         try:
-            page.goto(base + URLS[preview.page])
+            page.goto(base + URLS[preview.page] + ("#" + preview.state if preview.page == "components" else ""))
             prepare(page, preview, item["assertions"])
+            page.locator('a[href^="mailto:"]').evaluate_all("""links => links.forEach(link => {
+                if (link.textContent.includes('@')) link.textContent = 'support@example.invalid';
+            })""")
             stabilize(page)
             item["font"] = page.evaluate("getComputedStyle(document.body).fontFamily")
+            sample = page.evaluate("""() => {
+                const ctx = document.createElement('canvas').getContext('2d');
+                ctx.font = getComputedStyle(document.body).font;
+                ctx.fillText('Firmware 0123456789 ms', 0, 30);
+                return ctx.canvas.toDataURL();
+            }""")
+            item["font_sample"] = sha256(sample.encode()).hexdigest()
             item["full_page"] = not page.locator("dialog[open]").count()
             if item["full_page"]:
                 page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
@@ -221,6 +236,47 @@ def git(*args):
         return None
 
 
+def compare_image(run, item, baselines):
+    from PIL import Image, ImageChops
+
+    current = run / item["image"]
+    baseline = baselines / item["image"]
+    item["comparison"] = "unreviewed"
+    try:
+        settings = json.loads(baseline.with_suffix(".json").read_text(encoding="utf8"))
+        if settings != item["settings"]:
+            item["errors"].append("Incompatible reference settings")
+            return
+        with Image.open(baseline) as source, Image.open(current) as capture_png:
+            before, after = source.convert("RGBA"), capture_png.convert("RGBA")
+    except (OSError, ValueError) as exc:
+        item["errors"].append(f"Missing or invalid reference: {exc}")
+        return
+    ref = current.with_suffix(".reference.png")
+    diff = current.with_suffix(".diff.png")
+    before.save(ref)
+    item.update(reference=ref.relative_to(run).as_posix(), diff=diff.relative_to(run).as_posix(),
+                reference_size=before.size, current_size=after.size)
+    common = (0, 0, min(before.width, after.width), min(before.height, after.height))
+    channels = ImageChops.difference(before.crop(common), after.crop(common)).split()
+    mask = channels[0]
+    for channel in channels[1:]:
+        mask = ImageChops.lighter(mask, channel)
+    # Count the union outside the overlap, including pure black padding.
+    changed = Image.new("L", tuple(map(max, before.size, after.size)))
+    for image in (before, after):
+        changed.paste(255, (0, 0, *image.size))
+    changed.paste(mask.point(lambda v: 255 if v else 0), (0, 0))
+    changed.convert("RGB").save(diff)
+    count = changed.histogram()[255]
+    item["changed_pixels"] = count
+    item["comparison"] = "different" if count else "identical"
+    if before.size != after.size:
+        item["errors"].append(f"Dimensions changed from {before.size} to {after.size}")
+    if count:
+        item["errors"].append(f"{count} changed pixels")
+
+
 def report(run, data):
     (run / "manifest.json").write_text(json.dumps(data, indent=2), encoding="utf8")
     html = ['<!doctype html><meta charset="utf-8"><title>Portal review</title>',
@@ -232,8 +288,13 @@ def report(run, data):
         html.append(f'<h2>{status} · {row["case"]} · {row["view"]} {row["size"]}</h2>')
         for field in ("assertions", "errors", "warnings"):
             html.append(f'<pre>{field}: {escape(chr(10).join(row[field]))}</pre>')
+        if "comparison" in row:
+            html.append(f'<p>Comparison {row["comparison"]}, changed pixels {row.get("changed_pixels", "unknown")}</p>')
+            for field in ("reference", "diff"):
+                if field in row:
+                    html.append(f'<a href="{row[field]}">{field}<br><img src="{row[field]}"></a>')
         if row["image"]:
-            html.append('<a href="{0}">Full resolution<br><img src="{0}"></a>'.format(row["image"]))
+            html.append('<a href="{0}">Current at full resolution<br><img src="{0}"></a>'.format(row["image"]))
     (run / "index.html").write_text("\n".join(html), encoding="utf8")
 
 
@@ -244,7 +305,7 @@ def chromium():
         yield browser
 
 
-def execute(selection, root=RUNS, launch=chromium):
+def execute(selection, root=RUNS, launch=chromium, compare=False, baselines=FIXTURES / "baselines"):
     run = root / (now().strftime("%Y%m%dT%H%M%S%f")[:-3] + "Z-" + secrets.token_hex(3))
     run.mkdir(parents=True, exist_ok=False)
     print(run / "index.html", flush=True)
@@ -264,6 +325,15 @@ def execute(selection, root=RUNS, launch=chromium):
                     preview = Preview(item["case"])
                     item["digest"] = preview.assets.digest
                     capture(browser, run, item, preview)
+                    if not item["errors"]:
+                        item["settings"] = {key: item[key] for key in
+                                            ("case", "view", "size", "font", "font_sample", "full_page")}
+                        item["settings"].update(browser=data["browser"], platform=data["platform"],
+                                                locale="en-US", timezone="UTC", scale=1, motion="reduce")
+                        (run / item["image"]).with_suffix(".json").write_text(
+                            json.dumps(item["settings"], indent=2), encoding="utf8")
+                        if compare:
+                            compare_image(run, item, baselines)
                 except Exception as exc:
                     item["errors"].append(str(exc))
                 print(item["case"], item["view"], item["errors"], item["warnings"], flush=True)
@@ -286,11 +356,14 @@ def main():
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--list", action="store_true")
     group.add_argument("--case", action="append", choices=CASES, metavar="PAGE@STATE")
+    parser.add_argument("--compare", action="store_true")
     args = parser.parse_args()
+    if args.list and args.compare:
+        parser.error("--compare requires --case")
     if args.list:
         print(*CASES, sep="\n")
         return 0
-    return execute(list(dict.fromkeys(args.case)))
+    return execute(list(dict.fromkeys(args.case)), compare=args.compare)
 
 
 if __name__ == "__main__":

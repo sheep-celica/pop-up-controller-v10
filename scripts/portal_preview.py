@@ -13,6 +13,7 @@ from portal_assets import Assets, FIXTURES
 # Page ID -> readiness selector and additional states. Firmware and the label
 # bridge have standalone documents without data-page attributes.
 PAGES = {
+    "components": ("#examples", "feedback dialog"),
     "home": ("#fw-version", "long"),
     "configuration": ("#factory-reset-open", "factory-reset"),
     "manufacturing": ("[data-export-controller]", "long"),
@@ -36,6 +37,7 @@ PAGES = {
 CASES = [f"{page}@{state}" for page, (_, states) in PAGES.items()
          for state in ["default", *states.split()]]
 URLS = {p: "/" + p for p in PAGES}
+URLS["components"] = "/dev/components"
 URLS["home"] = "/"
 for page in ("battery-voltage", "motor-current", "controller-identity"):
     URLS["calibration-" + page] = "/calibration/" + page
@@ -99,7 +101,7 @@ class Preview:
             if self.state in ("unavailable", "recovery"):
                 return 503, {"error": "Synthetic outage"}
         if key == "status" and self.state == "polling":
-            d[key]["idle_remaining_s"] = max(0, 3541 - count)
+            d[key]["idle_remaining_s"] = max(0, 3541 - min(count, 2))
         if key == BATTERY and self.state == "samples":
             voltage = 12 + count/10
             d[key].update(raw_voltage_v=voltage, voltage_v=voltage)
@@ -236,6 +238,17 @@ class Preview:
 
     def respond(self, method, path, body=b""):
         get = method == "GET"
+        if get and path == "/dev/components":
+            html = self.assets.html("components").replace("/assets/app.js", "/dev/examples.js")
+            return 200, html, "text/html"
+        if get and path == "/dev/examples.js":
+            source = self.assets.files["/assets/app.js"]
+            examples = (FIXTURES / "components.js").read_text(encoding="utf8")
+            # Exercise private renderers in their original closure without exporting a device API.
+            head, marker, tail = source.rpartition("  loadPage();")
+            if not marker:
+                raise ValueError("Missing portal entry point")
+            return 200, head + examples + tail, "application/javascript"
         if get and path in self.assets.files:
             return 200, self.assets.files[path], "text/css" if path.endswith(".css") else "application/javascript"
         if path == "/preview-label" and not get and self.config["shipment_mode"]:
@@ -312,7 +325,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     preview = Preview(args.case)
     with serve(preview, args.port) as base:
-        print(base + URLS[preview.page], flush=True)
+        print(base + URLS[preview.page] + ("#" + preview.state if preview.page == "components" else ""), flush=True)
         try:
             Event().wait()
         except KeyboardInterrupt:

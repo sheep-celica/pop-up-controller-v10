@@ -11,8 +11,8 @@
     "sensing_debounce_ms": 5,
     "sensing_delay_us": 100,
     "pop_up_timeout_ms": 2500,
-    "light_switch_head_delay_ms": 0,
-    "light_switch_off_delay_ms": 0,
+    "light_switch_head_delay_ms": 200,
+    "light_switch_off_delay_ms": 200,
     "remote_headlights": false,
     "remote_mapping": [
       1,

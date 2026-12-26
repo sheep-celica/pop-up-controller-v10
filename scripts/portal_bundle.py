@@ -16,7 +16,7 @@ SOURCES = {
     "LABEL_JS": ("js/qrcode.js", "js/shipment_label.js"),
 }
 INLINE = {
-    "css/index-badge.css", "css/index-header.css", "css/page-badge.css",
+    "css/index-header.css",
     "css/page-diagnostics.css", "css/page-errors.css", "css/page-actions.css",
     "js/update.js",
 }

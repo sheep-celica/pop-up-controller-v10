@@ -41,6 +41,8 @@ class BundleTests(unittest.TestCase):
         })
         for value in assets.values():
             self.assertNotIn("/preview-label", value)
+            self.assertNotIn("/dev/components", value)
+            self.assertNotIn("Component examples", value)
             self.assertNotIn("{{css/", value)
             self.assertNotIn("{{js/", value)
 

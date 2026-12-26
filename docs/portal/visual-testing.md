@@ -26,6 +26,8 @@ The [preview](../../scripts/portal_preview.py) simulates polling and writes in m
 
 ## Targeted captures
 
+Follow the [design system](design-system.md). Select only the affected gallery section and production consumers. The preview-only cases are `components@default` for settings, `components@feedback` for data and actions and `components@dialog` for the open confirmation.
+
 ```powershell
 python scripts/portal_visual_test.py --list
 python scripts/portal_visual_test.py --case configuration-safety@default --case configuration-safety@advanced
@@ -39,6 +41,14 @@ Chromium runs at 390×844 with mobile touch and 1440×900 with desktop input, sc
 The runner waits for page and state content, fonts and stable geometry. It checks request and script failures, overflow, clipped content, accessible labels, focus and control hit points. Selected interactions use keyboard activation. Targets below 44×44 CSS pixels including labels produce warnings. These checks are heuristics. Inspect both full-resolution images down to the last action. Check wrapping, contrast, units, focus, touch area, alignment, spacing, role visibility and placement. Fix regressions and repeat affected cases. Never auto-approve a baseline.
 
 The absolute gallery path prints before and after each run. Open `index.html` directly under `artifacts/portal-visual/<UTC timestamp>-<suffix>/`. Keep the directory together. The static gallery links to the PNGs and `manifest.json`, including revision, working tree status, asset hashes, environment and per-view results. Failed or missing captures return a nonzero exit code. Prior runs and failure evidence are retained. Report the exact gallery path, actual images reviewed, findings and verification gaps separately from the automated result.
+
+## Comparing reviewed images
+
+Run `python scripts/portal_visual_test.py --case components@default --compare` after installing the pinned requirements, including Pillow. Both views are required. The runner fixes the browser date to 2026-01-01 UTC, stops the polling example after its first change, substitutes synthetic email text and disables animations during capture. It checks duplicate IDs and respects disabled fieldsets.
+
+Ordinary successful captures write a settings JSON beside each PNG. After explicit owner approval of **one reviewed image**, manually copy that PNG and its same-stem JSON from the run into `test/portal/baselines/<page>/<state>/`, retaining the names (for example `mobile.png` and `mobile.json`). Create the directory if needed. Review and commit only that pair. Each replacement requires fresh owner approval. Routine runs only read this directory.
+
+Matching requires the same case, viewport, capture mode, OS, Chromium version, scale, locale, time zone, motion preference, CSS font stack and rendered font sample. Keep installed fonts consistent. Missing, unreadable or incompatible references are unreviewed and fail comparison mode. The report retains the current image and, for compatible references, a copy of the reference and a black and white diff. White marks any changed RGBA pixel with zero tolerance, including pixels in only one image when dimensions differ. Images align at the top left. Any difference fails. Ordinary captures need no references.
 
 ## Page and request inventory
 
@@ -70,7 +80,7 @@ Timing tables are already visible in this firmware. The timing-expanded fixture 
 
 ## Editing and rebuilding assets
 
-Edit UTF-8 files in [web](../../web). Restart the preview after changes. The [bundle generator](../../scripts/portal_bundle.py) uses the Python standard library. Its SOURCES lists production files in concatenation order. HTML expands only listed INLINE paths such as `{{js/update.js}}` in place. Line endings normalize to LF. Duplicate styles remain separate. No minification or browser tools run during the build.
+Edit UTF-8 files in [web](../../web). Restart the preview after changes. The [bundle generator](../../scripts/portal_bundle.py) uses the Python standard library. Its SOURCES lists production files in concatenation order. HTML expands only listed INLINE paths such as `{{js/update.js}}` in place. Line endings normalize to LF. Shared badge and form styles live in app.css. No minification or browser tools run during the build.
 
 Install [PlatformIO](../firmware/build-and-flash.md) and run from the checkout root in PowerShell. Use Rev E to exercise Wi-Fi on a 4 MB board. The default Rev C disables Wi-Fi.
 

@@ -12,12 +12,6 @@ body[data-page=diagnostics] .section-title small{font-size:12px;margin-top:3px}
 .health-summary.bad .health-summary-icon{background:#4a2228;color:#ff9da2}
 .remote-setting{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 0 0}
 .remote-setting label{font-weight:650;cursor:pointer}
-.switch{appearance:none;display:block;width:44px;height:25px;border:1px solid #494b52;background:#34363c;border-radius:20px;position:relative;margin:0;cursor:pointer;transition:background .16s,border .16s;flex:none}
-.switch:before{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#c9cbd0;transition:transform .16s,background .16s}
-.switch:checked{background:var(--accent);border-color:var(--accent)}
-.switch:checked:before{transform:translateX(19px);background:#fff}
-.switch:focus-visible{outline:2px solid #90c7ff;outline-offset:3px}
-.switch:disabled{cursor:wait;opacity:.65}
 .health-list,.health-group{display:grid;gap:1px;background:var(--border)}
 .health-list{overflow:hidden;border:1px solid var(--border);border-radius:11px}
 .health-group-title{padding:10px 14px;background:#1a1b1f;font-size:15px;font-weight:800}
@@ -41,4 +35,3 @@ body[data-page=diagnostics] .section-title small{font-size:12px;margin-top:3px}
 .health-group .health-row{padding-left:22px}
 .health-state{font-size:11px}
 .health-summary{padding:14px}}
-@media(prefers-reduced-motion:reduce){.switch,.switch:before{transition:none}}

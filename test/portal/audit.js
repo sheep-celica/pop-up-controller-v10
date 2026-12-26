@@ -1,5 +1,10 @@
 async () => {
   const errors = [], warnings = [];
+  const ids = new Set();
+  for (const element of document.querySelectorAll("[id]")) {
+    if (ids.has(element.id)) errors.push("Duplicate ID " + element.id);
+    ids.add(element.id);
+  }
   const root = document.querySelector("dialog[open]") || document.body;
   const doc = document.documentElement;
   const scrollYBefore = window.scrollY;
@@ -32,7 +37,7 @@ async () => {
       .map(id => document.getElementById(id)?.textContent).join("") || label?.textContent ||
       (e.matches("button,a,summary") && e.textContent) || e.title;
     if (!name?.trim()) errors.push("Unnamed " + describe(e));
-    if (e.disabled) continue;
+    if (e.matches(":disabled")) continue;
     if (target.offsetWidth < 44 || target.offsetHeight < 44)
       warnings.push("Small target " + describe(target) + " for " + describe(e));
     e.scrollIntoView({block:"center", behavior:"instant"});

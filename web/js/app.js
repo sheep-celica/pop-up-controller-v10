@@ -27,7 +27,7 @@
   function escapeHtml(value) {
     var node = document.createElement("span");
     node.textContent = value === null || value === undefined || value === "" ? "-" : String(value);
-    return node.innerHTML;
+    return node.innerHTML.replace(/"/g, "&quot;");
   }
 
   function request(path) {
@@ -38,6 +38,26 @@
       if (!response.ok) throw new Error("HTTP " + response.status);
       return response.json();
     });
+  }
+
+  function badge(tone, text) {
+    return '<span class="badge ' + tone + '">' + text + '</span>';
+  }
+
+  function emptyState(text) {
+    return '<div class="empty">' + escapeHtml(text) + '</div>';
+  }
+
+  function actions(body) {
+    return '<div class="action-row">' + body + '</div>';
+  }
+
+  function alertMessage(id, text) {
+    return '<p id="' + id + '" class="notice"' + (text ? '>' + escapeHtml(text) : ' hidden>') + '</p>';
+  }
+
+  function progressBar(label, max, value) {
+    return '<progress aria-label="' + escapeHtml(label) + '" max="' + Number(max) + '" value="' + Number(value) + '"></progress>';
   }
 
   function row(label, value) {
@@ -353,17 +373,43 @@
       '<option value="pot">Potentiometer</option><option value="software"' + (software ? " selected" : "") + '>Software</option></select></label>';
   }
 
+  function paintSlider (slider) {
+    var value = Number(slider.value), min = Number(slider.min), max = Number(slider.max);
+    var percent = 100 * (value - min) / (max - min);
+    var origin = min < 0 && max > 0 ? 100 * -min / (max - min) : 0;
+    slider.style.setProperty("--fill-start", Math.min(origin, percent) + "%");
+    slider.style.setProperty("--fill-end", Math.max(origin, percent) + "%");
+  }
+
+  function bindAlignment(slider, output) {
+    var sync = function () {
+      var value = Number(slider.value);
+      var direction = value < 0 ? "less open" : "more open";
+      output.textContent = value === 0 ? "Centered" : (value > 0 ? "+" : "\u2212") + Math.abs(value) + " ms";
+      output.setAttribute("data-centered", String(value === 0));
+      slider.setAttribute("aria-valuetext", value === 0 ? "Centered" : Math.abs(value) + " milliseconds, " + direction);
+      paintSlider(slider);
+    };
+    slider.addEventListener("input", sync);
+    sync();
+  }
+
+  function alignmentSlider(name, title, value) {
+    return '<div class="adjustment-row"><div class="adjustment-heading"><label for="' + name + '">' + title + '</label><output data-adjustment-output="' + name + '"></output></div>' +
+      '<input class="adjustment-slider" id="' + name + '" name="' + name + '" type="range" min="-50" max="50" step="1" value="' + Number(value || 0) + '">' +
+      '<div class="adjustment-scale" aria-hidden="true"><span>Less open</span><span>Centered</span><span>More open</span></div></div>';
+  }
+
+  function disclosure(id, target, label, extra) {
+    return '<button class="advanced-heading' + (extra || "") + '" id="' + id + '" type="button" aria-expanded="false" aria-controls="' + target + '"><svg class="advanced-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span>' + escapeHtml(label) + '</span><svg class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>';
+  }
+
   function popUpConfiguration(data) {
     var basics = checkbox("override_enabled", "Use fixed sleepy-eye position", data.sleepy_override_enabled, "Overrides the sleepy eye controls position switch.") + positionSelector(data.sleepy_override_position, !data.sleepy_override_enabled);
-    function alignmentSlider(name, title, value) {
-      return '<div class="adjustment-row"><div class="adjustment-heading"><label for="' + name + '">' + title + '</label><output data-adjustment-output="' + name + '"></output></div>' +
-        '<input class="adjustment-slider" id="' + name + '" name="' + name + '" type="range" min="-50" max="50" step="1" value="' + Number(value || 0) + '">' +
-        '<div class="adjustment-scale" aria-hidden="true"><span>Less open</span><span>Centered</span><span>More open</span></div></div>';
-    }
     var alignment = '<section class="panel adjustments-panel popup-alignment-panel"><h2>Sleepy-eye alignment</h2><p>Fine-tune each pop-up if the two sides do not sit evenly. Changes apply the next time sleepy-eye mode moves the pop-ups.</p>' +
       sourceSelector(data.rh_software, "RH offset") + alignmentSlider("rh_offset_ms", "RH pop-up", data.rh_sleepy_eye_offset_ms) + alignmentSlider("lh_offset_ms", "LH pop-up", data.lh_sleepy_eye_offset_ms) +
       '<div class="alignment-actions"><button class="button ghost" id="reset-alignment" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 12V5m0 7h7"/></svg>Center both</button></div></section>';
-    var advanced = '<section class="advanced-panel"><button class="advanced-heading" id="advanced-toggle" type="button" aria-expanded="false" aria-controls="advanced-body"><svg class="advanced-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span>Advanced</span><svg class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
+    var advanced = '<section class="advanced-panel">' + disclosure("advanced-toggle", "advanced-body", "Advanced") +
       '<div class="advanced-body" id="advanced-body" hidden>' +
       input("head_delay_ms", "Stable HEAD delay", data.light_switch_head_delay_ms, "number", 100, 5000, 1, "Time the light-switch must remain in the HEAD position to be acknowledged.", "ms") +
       input("off_delay_ms", "Stable OFF delay", data.light_switch_off_delay_ms, "number", 100, 5000, 1, "Time the light-switch must remain in the OFF position to be acknowledged.", "ms") +
@@ -381,7 +427,7 @@
       '<div class="safety-row"><div><label class="safety-title" for="remote-headlights">Remote inputs with headlights on</label><p class="safety-warning">' + warningIcon + '<span>Warning - remote signals could unexpectedly control the pop-ups while you are driving.</span></p></div><input class="safety-switch" id="remote-headlights" name="remote_headlights" type="checkbox"' + (data.remote_headlights ? ' checked' : '') + '></div>' +
       '<div class="safety-row timeout-row"><div><label class="safety-title" for="pop-up-timeout">Pop-up timeout</label><p class="safety-description">Stops motor operation if the target position is not reached in time.</p></div><div class="timeout-field"><div class="inline-field"><input id="pop-up-timeout" name="timeout_ms" type="number" min="1000" max="5000" step="1" value="' + escapeHtml(data.pop_up_timeout_ms) + '" required><span>ms</span></div></div></div></section>';
     var stall = '<section class="panel stall-panel"><header class="stall-heading"><div><label class="stall-title" for="stall-enabled">Motor stall protection</label><p class="safety-description">Stops motor operation when excessive current persists.</p></div><input class="safety-switch" id="stall-enabled" name="stall_enabled" type="checkbox"' + (data.stall_enabled ? ' checked' : '') + (data.stall_supported ? '' : ' disabled') + '></header>' +
-      '<button class="advanced-heading stall-expand" id="stall-expand" type="button" aria-expanded="false" aria-controls="stall-fields"><svg class="advanced-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span>Stall protection settings</span><svg class="advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
+      disclosure("stall-expand", "stall-fields", "Stall protection settings", " stall-expand") +
       '<fieldset class="stall-fields" id="stall-fields" hidden' + (data.stall_enabled && data.stall_supported ? '' : ' disabled') + '><label class="stall-parameter"><span><b>Current threshold</b><small>Motor current above which a stall may be detected.</small></span><span class="inline-field"><input name="current_a" type="number" min="0.1" step="0.1" value="' + escapeHtml(data.stall_current_a) + '" required><span>A</span></span></label><label class="stall-parameter"><span><b>Trip duration</b><small>Time the current must exceed the threshold.</small></span><span class="inline-field"><input name="duration_ms" type="number" min="1" step="1" value="' + escapeHtml(data.stall_duration_ms) + '" required><span>ms</span></span></label><label class="stall-parameter"><span><b>Startup blanking</b><small>Ignores stall detection during the initial motor startup.</small></span><span class="inline-field"><input name="blanking_ms" type="number" min="0" step="1" value="' + escapeHtml(data.stall_blanking_ms) + '" required><span>ms</span></span></label></fieldset></section>';
     var dialogs = confirmationDialog("sleepy-safety-warning", "Safety warning", "This disables a safety restriction and could result in an unexpected loss of visibility at night. Only continue if you understand the risk.", "Continue") + confirmationDialog("remote-safety-warning", "Safety warning", "Allowing remote commands with headlights on could cause unintended headlight movement and loss of visibility. Only continue if you understand the risk.", "Continue") + confirmationDialog("stall-disable-warning", "Safety warning", "Disabling motor stall protection removes the current-based protection against a blocked motor. The pop-up timeout remains active.", "Continue") + '<dialog id="stall-settings-warning"><h2>Stall protection settings</h2><p>Do not change the stall related settings without contacting me first at <a href="mailto:sheep.celica@gmail.com">sheep.celica@gmail.com</a>. Raising the current above 5 A may cause the protection to stop working.</p><div class="dialog-actions"><button class="button ghost" data-stall-cancel type="button">Cancel</button><button class="button primary" data-stall-confirm type="button">Continue</button></div></dialog>';
     return '<form id="configuration-form" class="config-form safety-config-form" data-action="safety">' + settings + stall + '<button class="button primary wide" type="submit">Save configuration</button></form>' + dialogs;
@@ -911,13 +957,6 @@
     if (page === "configuration-adjustments" || page === "configuration-pop-up") {
       var brightnessSlider = form.elements.brightness_percent;
       var brightnessOutput = document.getElementById("brightness-output");
-      var paintSlider = function (slider) {
-        var value = Number(slider.value), min = Number(slider.min), max = Number(slider.max);
-        var percent = 100 * (value - min) / (max - min);
-        var origin = min < 0 && max > 0 ? 100 * -min / (max - min) : 0;
-        slider.style.setProperty("--fill-start", Math.min(origin, percent) + "%");
-        slider.style.setProperty("--fill-end", Math.max(origin, percent) + "%");
-      };
       if (brightnessSlider && brightnessOutput) {
         var syncBrightness = function () { brightnessOutput.textContent = brightnessSlider.value + "%"; brightnessSlider.setAttribute("aria-valuetext", brightnessSlider.value + " percent"); paintSlider(brightnessSlider); };
         brightnessSlider.addEventListener("input", syncBrightness);
@@ -927,16 +966,7 @@
         var slider = form.elements[name];
         var output = form.querySelector('[data-adjustment-output="' + name + '"]');
         if (!slider || !output || slider.type === "hidden") return;
-        var sync = function () {
-          var value = Number(slider.value);
-          var direction = value < 0 ? "less open" : "more open";
-          output.textContent = value === 0 ? "Centered" : (value > 0 ? "+" : "\u2212") + Math.abs(value) + " ms";
-          output.setAttribute("data-centered", String(value === 0));
-          slider.setAttribute("aria-valuetext", value === 0 ? "Centered" : Math.abs(value) + " milliseconds, " + direction);
-          paintSlider(slider);
-        };
-        slider.addEventListener("input", sync);
-        sync();
+        bindAlignment(slider, output);
       });
       var resetAlignment = document.getElementById("reset-alignment");
       var source = form.elements.source;
@@ -1269,7 +1299,7 @@
     var arrow = /^[01]$/.test(before) ? "&nbsp;\u2192&nbsp;" : "&nbsp;\u2192 ";
     var value = (before ? readable(before) + arrow : "") + readable(after);
     return '<div class="data-row"><span>' + escapeHtml(fields[1]) + '&nbsp;ms ' +
-      '<span class="badge ' + tone + '">' + readable(kind) + '</span> ' + readable(source) +
+      badge(tone, readable(kind)) + ' ' + readable(source) +
       '</span><output>' + value + '</output></div>';
   }
 
@@ -1278,9 +1308,9 @@
     content.innerHTML = panel("Recording",
       '<p>A precise log of events will be captured. Try to reproduce the issue within 30 seconds. Wi-Fi will remain on regardless of light-switch position and for 60 seconds after the test ends. Return the light-switch to OFF position to maintain the Wi-Fi longer after the test ends.</p>' +
       '<p>Share the csv log with me at <a href="mailto:sheep.celica@gmail.com">sheep.celica@gmail.com</a></p>' +
-      '<div id="rec-summary" class="data-list"></div><p id="rec-warning" class="notice" hidden></p>' +
-      '<div class="action-row"><button id="rec-action" class="button primary" disabled>Connecting...</button>' +
-      '<button class="button primary" id="rec-download" type="button" hidden>Download CSV</button></div>',
+      '<div id="rec-summary" class="data-list"></div>' + alertMessage("rec-warning", "") +
+      actions('<button id="rec-action" class="button primary" disabled>Connecting...</button>' +
+      '<button class="button primary" id="rec-download" type="button" hidden>Download CSV</button>'),
       "One recording is held in memory until replaced, cleared or power is lost.") +
       '<div id="rec-list"></div>';
     var action = document.getElementById("rec-action"), list = document.getElementById("rec-list");
@@ -1307,7 +1337,7 @@
           var visible = all ? rows : changes;
           document.getElementById("rec-events").innerHTML = visible.length ?
             '<div class="data-list">' + visible.map(recorderEventRow).join("") + '</div>' :
-            '<div class="empty">No changes recorded.</div>';
+            emptyState("No changes recorded.");
           toggle.textContent = all ? "Hide snapshots" : "Show snapshots";
           toggle.setAttribute("aria-pressed", String(all));
         }
@@ -1326,7 +1356,7 @@
           summary += row(s.active ? "Remaining" : "Duration", ((s.active ? s.limit - s.elapsed : s.elapsed)/1000).toFixed(2) + " s") +
             row("Events including snapshots", s.count) + row("Input changes and presses", s.inputs) + row("Motor changes", s.motors);
         }
-        if (s.active) summary += '<progress aria-label="Recording progress" max="' + s.limit + '" value="' + s.elapsed + '"></progress>';
+        if (s.active) summary += progressBar("Recording progress", s.limit, s.elapsed);
         if (s.grace) summary += row("Normal Wi-Fi rules resume in", Math.ceil(s.grace/1000) + " s");
         document.getElementById("rec-summary").innerHTML = summary;
         var warning = document.getElementById("rec-warning");
