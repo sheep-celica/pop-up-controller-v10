@@ -1,5 +1,8 @@
 # Changes Since Last Release
 
+- Developers can [preview the Wi-Fi portal offline](portal/visual-testing.md) with synthetic controller data and capture selected mobile and desktop states in a local review gallery.
+- The Markdown link checker skips links inside fenced code examples.
+
 - After a firmware update, a normal reload picks up the latest Wi-Fi portal pages, styles and scripts. The browser can reuse styles and scripts between pages on the same build.
 
 - Revision F now keeps a paired remote press received during startup while the light switch is settling in OFF. Holding the button through wake-up no longer requires a second press after the OFF delay.

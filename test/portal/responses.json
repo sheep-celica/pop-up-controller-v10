@@ -1,0 +1,270 @@
+{
+  "configuration": {
+    "sleepy_headlights": false,
+    "sleepy_override_enabled": false,
+    "sleepy_override_position": 2,
+    "led_software": true,
+    "rh_software": true,
+    "illumination_brightness_percent": 65,
+    "rh_sleepy_eye_offset_ms": 0,
+    "lh_sleepy_eye_offset_ms": 0,
+    "sensing_debounce_ms": 5,
+    "sensing_delay_us": 100,
+    "pop_up_timeout_ms": 2500,
+    "light_switch_head_delay_ms": 0,
+    "light_switch_off_delay_ms": 0,
+    "remote_headlights": false,
+    "remote_mapping": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "remote_module_supported": true,
+    "remote_actions": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "illumination_reporting": true,
+    "stall_supported": true,
+    "stall_enabled": true,
+    "stall_current_a": 5,
+    "stall_duration_ms": 200,
+    "stall_blanking_ms": 200,
+    "idle_supported": true,
+    "idle_timeout_s": 3600,
+    "remote_sleep_supported": true,
+    "remote_sleep_mode": "wor",
+    "remote_sleep_poll_interval_ms": 500,
+    "remote_sleep_rx_time": 2,
+    "remote_sleep_calibration": "every_fourth",
+    "two_stage_remote_sleep_enabled": true,
+    "remote_sleep_initial_duration_s": 3600,
+    "remote_wake_evaluation_s": 10,
+    "remote_sleep_initial_threshold_dbm": -90,
+    "remote_sleep_long_threshold_dbm": -80,
+    "remote_sleep_stage": "initial",
+    "remote_sleep_remaining_s": 0,
+    "remote_sleep_unqualified_wakes": 0,
+    "remote_wake_evaluation_active": false,
+    "battery_calibrated": true,
+    "battery_voltage_v": 12.6,
+    "battery_a": 1,
+    "battery_b": 0,
+    "manufacturing_access": false,
+    "manufacturing_wifi_override": false,
+    "shipment_mode": false,
+    "rh_current_scale": 1,
+    "rh_current_offset_a": 0,
+    "lh_current_scale": 1,
+    "lh_current_offset_a": 0,
+    "ssid": "Preview",
+    "unique_id": "DEMO0001",
+    "rh_timing": [
+      {
+        "voltage_v": 11.8,
+        "samples": 2,
+        "down_time_ms": 550
+      },
+      {
+        "voltage_v": 12.6,
+        "samples": 3,
+        "down_time_ms": 515
+      },
+      {
+        "voltage_v": 13.8,
+        "samples": 4,
+        "down_time_ms": 480
+      }
+    ],
+    "lh_timing": [
+      {
+        "voltage_v": 11.8,
+        "samples": 2,
+        "down_time_ms": 562
+      },
+      {
+        "voltage_v": 12.6,
+        "samples": 3,
+        "down_time_ms": 527
+      },
+      {
+        "voltage_v": 13.8,
+        "samples": 4,
+        "down_time_ms": 492
+      }
+    ]
+  },
+  "diagnostics": {
+    "snapshot_age_ms": 0,
+    "session_runtime_s": 120,
+    "total_runtime_s": 86400,
+    "board_serial": "000042",
+    "manufacture_date": "2026-01-01",
+    "bench_mode": true,
+    "battery_voltage_v": 12.6,
+    "hotspot_temperature": "30.0 \u00b0C",
+    "hotspot_supported": true,
+    "hotspot_connected": true,
+    "hotspot_read_ok": true,
+    "ambient_temperature": "22.0 \u00b0C",
+    "ambient_supported": true,
+    "ambient_connected": true,
+    "ambient_read_ok": true,
+    "external_expander_supported": true,
+    "external_expander_connected": true,
+    "local_expander_supported": true,
+    "local_expander_connected": true,
+    "fault_expander_supported": true,
+    "fault_expander_connected": true,
+    "remote_module_supported": true,
+    "remote_module_installed": true,
+    "remote_module_io_connected": true,
+    "remote_module_radio_connected": true,
+    "rh_motor_fault": false,
+    "lh_motor_fault": false,
+    "rh_sense_fault": false,
+    "lh_sense_fault": false,
+    "illumination_fault": false,
+    "rh_motion_locked_out": false,
+    "lh_motion_locked_out": false,
+    "error_count": 0,
+    "new_error_since_boot": false
+  },
+  "status": {
+    "firmware": "1.2.3",
+    "build_timestamp": "2026-01-01T00:00:00Z",
+    "board_name": "Preview F",
+    "board_id": "demo-f",
+    "chip": "esp32s3",
+    "free_heap_bytes": 120000,
+    "min_free_heap_bytes": 90000,
+    "wifi_stack_min_free_bytes": 4096,
+    "bench_mode": true,
+    "light_switch": "OFF",
+    "rh_state": "DOWN",
+    "lh_state": "DOWN",
+    "battery_voltage_v": 12.6,
+    "hotspot_temperature": "30.0 \u00b0C",
+    "ambient_temperature": "22.0 \u00b0C",
+    "unique_id": "DEMO0001",
+    "wifi_enabled": true,
+    "ssid": "Preview",
+    "hostname": "preview",
+    "ip": "127.0.0.1",
+    "clients": 1,
+    "wifi_uptime_s": 0,
+    "error_count": 0,
+    "idle_remaining_s": 3540
+  },
+  "manufacturing": {
+    "locked": true,
+    "manufacture_date": "2026-01-01",
+    "serial_number": "000001",
+    "board_serial": "000042",
+    "board_revision": "F",
+    "car_model": "Celica T18",
+    "initial_firmware": "1.0.0",
+    "compiled_board": "Preview F",
+    "unique_id": "DEMO0001",
+    "loaded": true
+  },
+  "calibration/controller-identity": {
+    "locked": true,
+    "manufacture_date": "2026-01-01",
+    "serial_number": "000001",
+    "board_serial": "000042",
+    "board_revision": "F",
+    "car_model": "Celica T18",
+    "initial_firmware": "1.0.0",
+    "compiled_board": "Preview F",
+    "unique_id": "DEMO0001"
+  },
+  "statistics": {
+    "boot_count": 42,
+    "total_runtime_s": 42,
+    "rh_cycles": 42,
+    "lh_cycles": 42,
+    "rh_move_time_ms": 42,
+    "lh_move_time_ms": 42,
+    "rh_errors": 42,
+    "lh_errors": 42,
+    "rh_button_presses": 42,
+    "lh_button_presses": 42,
+    "bh_button_presses": 42,
+    "toggle_button_presses": 42,
+    "remote_1_presses": 42,
+    "remote_2_presses": 42,
+    "remote_3_presses": 42,
+    "remote_4_presses": 42
+  },
+  "errors": {
+    "count": 0,
+    "current_boot_count": 42,
+    "new_since_boot": false,
+    "entries": []
+  },
+  "diagnostic-recorder/status": {
+    "active": false,
+    "complete": false,
+    "stopped": false,
+    "id": 0,
+    "elapsed": 0,
+    "limit": 30000,
+    "count": 0,
+    "dropped": 0,
+    "inputs": 0,
+    "motors": 0,
+    "grace": 0
+  },
+  "pots": {
+    "rh_offset_ms": 0,
+    "brightness_percent": 65
+  },
+  "remote": {
+    "supported": true,
+    "connected": true,
+    "paired": true,
+    "remote_id": 1234,
+    "pairing_state": "idle",
+    "remaining_ms": 0,
+    "frame_sequence": 0,
+    "pairing_attempt": 0,
+    "last_button": 0,
+    "last_frame_paired": false
+  },
+  "calibration/battery-voltage": {
+    "raw_voltage_v": 12.6,
+    "voltage_v": 12.6,
+    "battery_a": 1,
+    "battery_b": 0
+  },
+  "calibration/motor-current": {
+    "supported": true,
+    "status": "idle",
+    "motor": "rh",
+    "revision": 0,
+    "duration_ms": 0,
+    "sample_count": 0,
+    "zero_current_a": 0,
+    "active_current_a": 0,
+    "uncorrected_current_a": 0,
+    "reason": "",
+    "rh_scale": 1,
+    "lh_scale": 1
+  },
+  "factory-reset": {
+    "mode": "shipment"
+  },
+  "shipment-finalization": {
+    "status": "idle",
+    "shipment_mode": false,
+    "failure": "none",
+    "message": ""
+  },
+  "manufacturing/wifi-override": {
+    "enabled": false
+  }
+}

@@ -10,7 +10,10 @@ Read `README.md`, `docs/firmware/architecture.md`, `src/main.cpp`, `include/conf
 
 - Keep changes small and within existing service boundaries. Put hardware constants, timing defaults, pins, thresholds, and NVS names in `include/config.h`.
 - For motion changes, inspect inputs, safety behavior, and timing calibration. For persistence changes, inspect every owner of related `Preferences` state.
-- Portal code is in `src/services/wifi/portal_*.cpp`. Prefer existing shared styles and components so toggles, fields, sliders, disclosures, tables, and dialogs remain consistent. Add page-specific styles only when a genuine exception is needed and the user approves it.
+- Portal UI — reuse shared components. Get approval for page-specific CSS.
+  Follow [visual testing](docs/portal/visual-testing.md). Render only affected
+  pages/states at 390×844 and 1440×900. Inspect both images, fix and rerun.
+  Report the run path and gaps. Never auto-approve visual baselines.
 - Keep `docs/changes-since-last-release.md` current for user-visible behavior, tooling, commands, hardware integration, and documentation changes.
 
 ## Serial Commands
