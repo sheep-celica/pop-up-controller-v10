@@ -64,7 +64,7 @@
 
 - Shipment-mode JSON exports now include the Wi-Fi password for connection-label recovery, while ordinary exports omit the password from both current configuration and factory-baseline data.
 
-- Integrated shipment finalization with the loopback manufacturing label agent, including a shipment-only label-job endpoint and a retryable **Prepare unit label** action after cleanup.
+- **Prepare unit label** now renders the Wi-Fi and serial stickers in the browser and submits one PNG to the standalone NIIMBOT B1 Pro service. Install the new service before using this firmware for label printing. The old shipment-label-job JSON endpoint has been removed. The local service also offers custom artwork and a blank two-sticker template at `/custom`.
 
 - Fixed factory-baseline SSID reconstruction truncating the controller network name on printed labels, and refined shipment-mode portal actions to prevent text and dialog-button overflow.
 - Added `http://controller.local/` to the Wi-Fi credential label so the portal address remains with the unit.

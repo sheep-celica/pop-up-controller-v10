@@ -1149,33 +1149,6 @@ namespace
         return true;
     }
 
-    void send_shipment_label_job()
-    {
-        if (!has_manufacturing_access())
-        {
-            s_http.send(403, "application/json", "{\"error\":\"Manufacturing access required\"}");
-            return;
-        }
-        FactoryBaseline baseline;
-        String error;
-        if (!load_shipment_label_data(baseline, error))
-        {
-            const String body = String("{\"error\":") + json_string(error.c_str()) + "}";
-            s_http.sendHeader("Cache-Control", "no-store");
-            s_http.send(409, "application/json", body);
-            return;
-        }
-        String body;
-        body.reserve(256);
-        body = "{\"schema\":\"popup-controller-label-job\",\"schema_version\":1";
-        body += ",\"serial_number\":" + json_string(baseline.serial_number);
-        body += ",\"ssid\":" + json_string(baseline.wifi_ssid);
-        body += ",\"password\":" + json_string(baseline.wifi_password) + "}";
-        s_http.sendHeader("Cache-Control", "no-store");
-        s_http.sendHeader("Pragma", "no-cache");
-        s_http.send(200, "application/json; charset=utf-8", body);
-    }
-
     void send_shipment_label_bridge()
     {
         if (!has_manufacturing_access())
@@ -1198,18 +1171,16 @@ namespace
         html += "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">";
         html += "<title>Opening label preview</title></head><body>";
         html += "<form id=\"label-job\" method=\"post\" action=\"http://127.0.0.1:17321/jobs\">";
-        html += "<input type=\"hidden\" name=\"schema\" value=\"popup-controller-label-job\">";
-        html += "<input type=\"hidden\" name=\"schema_version\" value=\"1\">";
-        html += "<input type=\"hidden\" name=\"serial_number\" value=\"" + html_attribute(baseline.serial_number) + "\">";
-        html += "<input type=\"hidden\" name=\"ssid\" value=\"" + html_attribute(baseline.wifi_ssid) + "\">";
-        html += "<input type=\"hidden\" name=\"password\" value=\"" + html_attribute(baseline.wifi_password) + "\">";
-        html += "<noscript><button type=\"submit\">Open label preview</button></noscript></form>";
-        html += "<p>Opening the local label preview...</p><script>document.getElementById('label-job').submit();</script>";
-        html += "</body></html>";
+        html += "<input type=\"hidden\" id=\"image\" name=\"image\"></form>";
+        html += "<p id=\"unit\" data-serial=\"" + html_attribute(baseline.serial_number) +
+                "\" data-ssid=\"" + html_attribute(baseline.wifi_ssid) +
+                "\" data-password=\"" + html_attribute(baseline.wifi_password) + "\">";
+        html += "Opening preview... If this page stays open, enable JavaScript and reload.</p>";
+        html += "<script src=\"/assets/shipment-label.js\"></script></body></html>";
         s_http.sendHeader("Cache-Control", "no-store");
         s_http.sendHeader("Pragma", "no-cache");
         s_http.sendHeader("Referrer-Policy", "no-referrer");
-        s_http.sendHeader("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; form-action http://127.0.0.1:17321");
+        s_http.sendHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; form-action http://127.0.0.1:17321");
         s_http.send(200, "text/html; charset=utf-8", html);
     }
 
@@ -1842,7 +1813,13 @@ namespace
         s_http.on("/api/factory-reset", HTTP_POST, request_factory_reset);
         s_http.on("/api/shipment-finalization", HTTP_GET, send_shipment_finalization_status);
         s_http.on("/api/shipment-finalization", HTTP_POST, request_shipment_finalization);
-        s_http.on("/api/shipment-label-job", HTTP_GET, send_shipment_label_job);
+        s_http.on("/assets/shipment-label.js", HTTP_GET, [] {
+            static const char script[] PROGMEM =
+#include "qrcode.inc"
+#include "shipment_label.inc"
+            ;
+            s_http.send_P(200, "application/javascript", script);
+        });
         s_http.on("/shipment-label", HTTP_GET, send_shipment_label_bridge);
         s_http.on("/api/diagnostic-recorder/status", HTTP_GET, recorder_status);
         s_http.on("/api/diagnostic-recorder/start", HTTP_POST, [] { recorder_command(true); });

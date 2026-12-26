@@ -1,5 +1,14 @@
 # Controller Labels
 
+The [manufacturing portal](../firmware/manufacturing-workflow.md) renders both
+stickers offline using Canvas and the bundled MIT-licensed qrcode-generator
+1.4.4. The browser submits only the PNG data URL in the image field of a
+form to http://127.0.0.1:17321/jobs. The separate NIIMBOT B1 Pro service
+previews and prints the image. Its /custom page accepts a full pair and
+/template.png downloads a blank 295 x 354 pixel canvas at 300 dpi.
+
+## Existing Python command-line utility
+
 The standalone label utility generates the two-up 25 x 30 mm bitmap used by
 NIIMBOT T 25 x 15 mm / 2R stock. The first sticker along the feed direction
 carries a portrait Wi-Fi QR design rotated into its physical 25 x 15 mm area.
