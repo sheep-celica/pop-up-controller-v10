@@ -121,10 +121,13 @@ void process_portal_commands()
             case PortalCommandType::SET_SLEEPY_HEADLIGHTS:
                 saved = set_sleepy_eye_mode_with_headlights_allowed(command.enabled); break;
             case PortalCommandType::SET_SLEEPY_OVERRIDE:
-                saved = set_sleepy_eye_position_override(command.enabled, command.values8[0]); break;
+                // Disabled position controls are omitted when saving other pop-up settings.
+                saved = set_sleepy_eye_position_override(command.enabled,
+                    command.enabled ? command.values8[0] : get_sleepy_eye_position_override()); break;
             case PortalCommandType::SET_POP_UP_RUNTIME:
                 saved = set_pop_up_min_state_persist_ms(command.values32[0]) &&
-                        set_pop_up_sensing_delay_us(command.values32[1]); break;
+                        set_pop_up_sensing_delay_us(command.values32[1]) &&
+                        set_wink_queue_settings(command.enabled, command.values8[0]); break;
             case PortalCommandType::SET_POP_UP_TIMEOUT:
                 saved = are_pop_ups_idle_or_timed_out() && set_pop_up_timeout_ms(command.values32[0]); break;
             case PortalCommandType::SET_LIGHT_SWITCH_DELAYS:

@@ -33,7 +33,9 @@ namespace config
     // --------- Pop-up configuration ---------- 
     namespace pop_up
     {
-        constexpr uint8_t  MAX_QUEUED_WINKS                = 2;
+        constexpr uint8_t  DEFAULT_QUEUED_WINKS             = 2;
+        constexpr bool     DEFAULT_WINK_QUEUE_ENABLED       = true;
+        constexpr uint8_t  MAX_QUEUED_WINKS                 = 5;
         constexpr uint32_t TIMEOUT_MS                       = 2500;
         constexpr uint32_t TIMEOUT_MIN_MS                   = 1000;
         constexpr uint32_t TIMEOUT_MAX_MS                   = 5000;
@@ -121,6 +123,7 @@ namespace config
     {
         constexpr const char* ADJUSTMENTS_NAMESPACE     = "adjustments";
         constexpr const char* SLEEPY_EYE_NAMESPACE       = "sleepy_cfg";
+        constexpr const char* WINK_QUEUE_KEY             = "wink_queue";
         constexpr const char* POP_UP_RUNTIME_NAMESPACE   = "popup_cfg";
         constexpr const char* POWER_NAMESPACE            = "power_cfg";
         constexpr const char* REMOTE_INPUT_NAMESPACE     = "remote_in";

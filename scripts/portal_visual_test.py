@@ -103,7 +103,7 @@ def prepare(page, preview, assertions):
     if state == "dependent":
         ready({"configuration-power": "#configuration-form:has(#two-stage-settings[hidden])",
                "configuration-adjustments": "#brightness-percent:disabled",
-               "configuration-pop-up": "[name=override_enabled]:checked"}[key])
+               "configuration-pop-up": "form:has([name=override_enabled]:checked) [name=max_queued_winks]:disabled"}[key])
     if key == "configuration-inputs":
         text = {"missing": "Receiver unavailable", "empty": "No remote paired",
                 "pairing": "No remote paired"}.get(state, "Paired")

@@ -30,6 +30,33 @@ class WorkflowTests(unittest.TestCase):
         self.page.route("**/*", lambda route: route.continue_()
                         if route.request.url.startswith(self.base + "/") else route.abort())
 
+    def test_wink_queue(self):
+        p = self.page
+        p.goto(self.base + "/configuration-pop-up")
+        toggle = p.locator("[name=wink_queue_enabled]")
+        limit = p.locator("[name=max_queued_winks]")
+        save = p.get_by_role("button", name="Save configuration")
+        expect(toggle).to_be_checked()
+        expect(limit).to_have_value("2")
+        for value in ("-1", "2.5", "6", ""):
+            limit.fill(value)
+            self.assertFalse(limit.evaluate("el => el.checkValidity()"))
+        limit.fill("5")
+        toggle.uncheck()
+        expect(limit).to_be_disabled()
+        save.click()
+        expect(p.get_by_text("Accepted", exact=False)).to_be_visible()
+        p.reload()
+        expect(toggle).not_to_be_checked()
+        expect(limit).to_have_value("5")
+        toggle.check()
+        limit.fill("0")
+        save.click()
+        expect(p.get_by_text("Accepted", exact=False)).to_be_visible()
+        p.reload()
+        expect(toggle).to_be_checked()
+        expect(limit).to_have_value("0")
+
     def test_led_preview(self):
         p = self.page
         endpoint = self.base + "/api/led/preview"

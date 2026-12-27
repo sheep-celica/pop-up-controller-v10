@@ -1,40 +1,59 @@
 # Changes Since Last Release
 
-- Manufacturing overview now links to a [pre-shipment test](firmware/manufacturing-workflow.md#pre-shipment-test) for controller identity, electrical calibration, switch states, buttons, wake signals and all seven knob positions. The tables sit directly below their headings, with progress and restart controls at the top. Normal actions remain enabled. The portal build compresses app.js with gzip to fit the 4 MB boards.
+## v3.3.0 (draft)
 
-- Opening LED settings or moving the brightness slider previews illumination for five seconds without moving the lightswitch. Each adjustment restarts the timer. Only Save LED settings persists changes.
+Changes since `v3.2.0`.
 
+### Revision F
+
+- Revision F now keeps a paired remote press received during startup while the light switch is settling in OFF. Holding the button through wake-up no longer requires a second press after the OFF delay.
+- Revision F in USB bench mode keeps movement inhibited while a motor driver signals a fault below 5 V, without recording a permanent lockout. At 5 V or above, a continuing driver fault must qualify for 200 ms. Position sensing and normal vehicle operation are unchanged.
+
+### Wi-Fi portal
+
+- Pop-up behavior now lets you turn the wink queue on or off and save a limit of 0 to 5 extra winks per headlight. The default remains on with two queued winks. Disabling the queue clears pending winks and keeps the saved limit. The current wink finishes normally.
+
+- Opening LED settings or moving the brightness slider previews illumination for five seconds without moving the light switch. Each adjustment restarts the timer. Only Save LED settings persists changes.
 - Configuration shows unsaved edits, connection state and queue acceptance beside Save. Firmware upload failures include recovery steps. The [manufacturing overview](firmware/manufacturing-workflow.md#portal-checks-before-shipment) links to existing checks and shipment confirmation. Offline tests cover delayed and denied requests, connection recovery and synthetic shipment exports.
-
 - Portal navigation uses local SVG icons. Primary actions have higher contrast, switches have larger hit areas and manufacturing Wi-Fi help appears on its own line. The [design system](portal/design-system.md) includes an offline component gallery and [optional screenshot comparisons](portal/visual-testing.md#comparing-reviewed-images).
+- After a firmware update, a normal reload picks up the latest Wi-Fi portal pages, styles and scripts. The browser can reuse styles and scripts between pages on the same build.
+
+### Manufacturing and service
+
+- Manufacturing overview now links to a [pre-shipment test](firmware/manufacturing-workflow.md#pre-shipment-test) for controller identity, electrical calibration, switch states, buttons, wake signals and all seven knob positions. The tables sit directly below their headings, with progress and restart controls at the top. Normal actions remain enabled. The portal build compresses app.js with gzip to fit the 4 MB boards.
+- **Prepare unit label** now renders the Wi-Fi and serial stickers in the browser and submits one PNG to the standalone NIIMBOT B1 Pro service. Install the new service before using this firmware for label printing. The old shipment-label-job JSON endpoint has been removed. The local service also offers custom artwork and a blank two-sticker template at `/custom`.
+- Added a [USB reset script](firmware/build-and-flash.md#reset-while-keeping-identity-and-electrical-calibration) for calibrated ESP32-S3 controllers. It backs up both NVS partitions and keeps only locked manufacturing identity and electrical calibration.
+- Shipment finalization now checks for the factory NVS partition before clearing any data. The portal and serial log explain how to update older boards over USB. See [Build and Flash](firmware/build-and-flash.md#shipment-finalization-after-ota).
+
+### Developer tools
 
 - Firmware and offline preview now share [editable portal sources and a deterministic build](portal/visual-testing.md#editing-and-rebuilding-assets). The synthetic label preview uses the mobile viewport.
 - Developers can [preview the Wi-Fi portal offline](portal/visual-testing.md) with synthetic controller data and capture selected mobile and desktop states in a local review gallery.
 - The Markdown link checker skips links inside fenced code examples.
+- Removed outdated hardware, installation and troubleshooting guides and the Wi-Fi portal plan.
 
-- After a firmware update, a normal reload picks up the latest Wi-Fi portal pages, styles and scripts. The browser can reuse styles and scripts between pages on the same build.
+## v3.2.0 (released)
 
-- Revision F now keeps a paired remote press received during startup while the light switch is settling in OFF. Holding the button through wake-up no longer requires a second press after the OFF delay.
+Changes since `v3.1.0`.
 
-- Revision F in USB bench mode keeps movement inhibited while a motor driver signals a fault below 5 V, without recording a permanent lockout. At 5 V or above, a continuing driver fault must qualify for 200 ms. Position sensing and normal vehicle operation are unchanged.
-
-- Added a [USB reset script](firmware/build-and-flash.md#reset-while-keeping-identity-and-electrical-calibration) for calibrated ESP32-S3 controllers. It backs up both NVS partitions and keeps only locked manufacturing identity and electrical calibration.
-
-- Shipment finalization now checks for the factory NVS partition before clearing any data. The portal and serial log explain how to update older boards over USB. See [Build and Flash](firmware/build-and-flash.md#shipment-finalization-after-ota).
+### Revision E
 
 - The Wi-Fi portal's Controller identity form now accepts Revision E, Revision E HotFix 1 and Revision E HotFix 2 alongside Revision F.
 - Both Revision E variants request an 18 dBm Wi-Fi transmit power limit at each access point start and log the result. All Wi-Fi builds log the limit reported by the driver.
 - Revision E now wakes both motor drivers when 12 V is applied after USB startup in bench mode. Current calibration waits for stable power and requires both driver fault inputs to be clear.
 
-- Factory reset on units without a valid shipment record now clears customer settings and learned timing while keeping current credentials, pairing, identity, electrical calibration, statistics and stored service records. The portal explains the selected reset before confirmation and reports the result after settings are written.
+### Factory reset and firmware updates
 
+- Factory reset on units without a valid shipment record now clears customer settings and learned timing while keeping current credentials, pairing, identity, electrical calibration, statistics and stored service records. The portal explains the selected reset before confirmation and reports the result after settings are written.
 - Firmware update now uses the shared portal navigation and shows the selected ZIP, verified release details and a power warning before installation. Matching versions show **Reinstall firmware**.
 
-- The Diagnostic Recorder holds illumination steady until recording ends. This avoids repeated open-load errors from blinking when external LEDs are absent. Fault reporting remains active.
-
-- Updated Diagnostics navigation and recorder actions to match the portal. Home and Diagnostics share a centered green recording icon. Recorder instructions now include Wi-Fi timing and a contact link for sharing logs. The event list uses colored category badges, optional snapshots and one timestamp per row. CSV and serial exports now have seven columns and one metadata section per recording.
+### Diagnostics
 
 - Replaced automatic diagnostic tests with the Wi-Fi [Diagnostic Recorder](firmware/diagnostic-tests.md). Record 30 seconds of normal inputs, motor and fault events, stop early, review events and download CSV. Wi-Fi stays available through recording and a 60-second download window. The serial print and clear commands now use the latest RAM recording. The Plotly viewer supports legacy logs only.
+- The Diagnostic Recorder holds illumination steady until recording ends. This avoids repeated open-load errors from blinking when external LEDs are absent. Fault reporting remains active.
+- Updated Diagnostics navigation and recorder actions to match the portal. Home and Diagnostics share a centered green recording icon. Recorder instructions now include Wi-Fi timing and a contact link for sharing logs. The event list uses colored category badges, optional snapshots and one timestamp per row. CSV and serial exports now have seven columns and one metadata section per recording.
+
+## v3.1.0 (released)
 
 - Wired buttons still react on release. The four external receiver inputs now trigger on the falling edge and use 10 ms sampling with 20 ms debounce to distinguish rapid taps. Queued winks keep the motor running through each confirmed return position and brake only after the final wink. Serial logs show queued, full, cancelled and started requests.
 
@@ -50,6 +69,8 @@
 
 - Motor cycles and movement times now save 30 seconds after the first unsaved change, once both motors are idle. Sleep, power-off and reboot save pending changes early. Verified web OTA updates now use the same reboot path.
 - Faults still save immediately. Each new fault updates one group of eight records in the 64-entry history. The first boot after upgrade migrates existing history. Older firmware cannot read the grouped format.
+
+## Earlier changes through v3.0.2
 
 - Portal subpages now use consistent spacing around the back arrow and parent link, with the current page name in white.
 
@@ -76,16 +97,8 @@
 
 - Shipment-mode JSON exports now include the Wi-Fi password for connection-label recovery, while ordinary exports omit the password from both current configuration and factory-baseline data.
 
-- **Prepare unit label** now renders the Wi-Fi and serial stickers in the browser and submits one PNG to the standalone NIIMBOT B1 Pro service. Install the new service before using this firmware for label printing. The old shipment-label-job JSON endpoint has been removed. The local service also offers custom artwork and a blank two-sticker template at `/custom`.
-
 - Fixed factory-baseline SSID reconstruction truncating the controller network name on printed labels, and refined shipment-mode portal actions to prevent text and dialog-button overflow.
 - Added `http://controller.local/` to the Wi-Fi credential label so the portal address remains with the unit.
-
-This file tracks changes made after the latest tagged release. Older release history is available through Git tags and GitHub Releases.
-
-Current base release: `v2.5.0`.
-
-## Unreleased
 
 - Unified portal controls, bordered data tables, and color-coded configuration navigation; redesigned Wi-Fi and LED settings, moved sleepy-eye alignment into Pop-up behavior, and fixed Calibration failing to load when a pop-up timing table had no samples.
 
@@ -198,7 +211,7 @@ Current base release: `v2.5.0`.
 - Sleepy-eye mode is now saved before sleep or shutdown and restored on startup, including its indicator LED, without moving either pop-up.
 - Increased the default automatic deep-sleep timeout for both Revision E targets from 30 seconds to 15 minutes.
 
-## Released
+## Older releases
 
 ### `v2.2.0` - 2026-08-18
 

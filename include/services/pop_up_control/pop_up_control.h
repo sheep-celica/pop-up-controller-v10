@@ -25,6 +25,8 @@ bool set_sleepy_eye_mode_with_headlights_allowed(bool allowed);
 bool is_sleepy_eye_position_override_enabled();
 uint8_t get_sleepy_eye_position_override();
 bool set_sleepy_eye_position_override(bool enabled, uint8_t position);
+WinkQueueSettings get_wink_queue_settings();
+bool set_wink_queue_settings(bool enabled, uint8_t maximum);
 bool reset_pop_up_configuration_to_defaults();
 uint32_t get_pop_up_min_state_persist_ms();
 bool set_pop_up_min_state_persist_ms(uint32_t min_state_persist_ms);

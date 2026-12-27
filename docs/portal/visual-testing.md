@@ -59,7 +59,7 @@ Each page supports `@default`. The ID is the URL without its leading slash excep
 | home | Embedded firmware version | None | Firmware badge |
 | configuration | factory-reset mode on demand | factory-reset | Reset opener |
 | manufacturing | manufacturing identity, export download | None | Export button |
-| configuration-pop-up | configuration position, offsets, delays, source and pots | configuration | Advanced toggle |
+| configuration-pop-up | configuration wink queue, position, offsets, delays, source and pots | configuration | Advanced toggle |
 | configuration-adjustments | configuration brightness, source and pots | configuration, led/preview | Brightness slider |
 | configuration-inputs | configuration actions, remote connection, ID and pairing state | configuration, remote/pair | Receiver state |
 | configuration-safety | configuration permissions, timeout, stall current and durations | configuration | Stall disclosure |

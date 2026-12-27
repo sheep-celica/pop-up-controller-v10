@@ -90,7 +90,7 @@ class Preview:
         if state in ("unlocked", "incomplete", "submitting"):
             data[IDENTITY].update(locked=False, board_serial="", serial_number="", manufacture_date="")
         if state == "dependent":
-            c.update(led_software=False, sleepy_override_enabled=True, two_stage_remote_sleep_enabled=False)
+            c.update(wink_queue_enabled=False, led_software=False, sleepy_override_enabled=True, two_stage_remote_sleep_enabled=False)
         if state == "timing-expanded":
             for side in ("rh", "lh"):
                 c[side + "_timing"] = [dict(voltage_v=11 + n/10, samples=n+1, down_time_ms=590-4*n)
@@ -146,7 +146,7 @@ class Preview:
         c = self.config
         action = args.get("action")
         flags = {"safety": ["sleepy_headlights", "remote_headlights", "stall_enabled"],
-                 "sleepy": ["override_enabled"], "power": ["two_stage_remote_sleep"]}
+                 "sleepy": ["override_enabled", "wink_queue_enabled"], "power": ["two_stage_remote_sleep"]}
         aliases = dict(timeout_ms="pop_up_timeout_ms", current_a="stall_current_a",
                        duration_ms="stall_duration_ms", blanking_ms="stall_blanking_ms",
                        brightness_percent="illumination_brightness_percent", override_enabled="sleepy_override_enabled",

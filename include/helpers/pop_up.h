@@ -89,6 +89,7 @@ public:
      * @return true if a wink started or was queued.
      */
     bool wink_pop_up();
+    void configure_wink_queue(WinkQueueSettings settings) { wink_queue_.configure(settings); }
     void clear_pending_winks();
 
     /**

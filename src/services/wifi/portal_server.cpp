@@ -857,6 +857,9 @@ namespace
 
         body += ",\n  \"configuration\":{";
         body += "\"sleepy_eye_with_headlights\":" + String(bool_json(is_sleepy_eye_mode_with_headlights_allowed()));
+        const auto wink_queue = get_wink_queue_settings();
+        body += ",\"wink_queue_enabled\":" + String(bool_json(wink_queue.enabled));
+        body += ",\"max_queued_winks\":" + String(wink_queue.maximum);
         body += ",\"sleepy_eye_override_enabled\":" + String(bool_json(is_sleepy_eye_position_override_enabled()));
         body += ",\"sleepy_eye_override_position\":" + String(get_sleepy_eye_position_override());
         body += ",\"pop_up_min_state_persist_ms\":" + String(get_pop_up_min_state_persist_ms());
@@ -1336,6 +1339,9 @@ namespace
         body.reserve(700);
         body = "{";
         body += "\"sleepy_headlights\":" + String(bool_json(is_sleepy_eye_mode_with_headlights_allowed()));
+        const auto wink_queue = get_wink_queue_settings();
+        body += ",\"wink_queue_enabled\":" + String(bool_json(wink_queue.enabled));
+        body += ",\"max_queued_winks\":" + String(wink_queue.maximum);
         body += ",\"sleepy_override_enabled\":" + String(bool_json(is_sleepy_eye_position_override_enabled()));
         body += ",\"sleepy_override_position\":" + String(get_sleepy_eye_position_override());
         const AdjustmentsConfiguration adjustments = get_adjustments_configuration();
@@ -1470,6 +1476,11 @@ namespace
         }
         if (action == "sleepy")
         {
+            int maximum = 0;
+            if (!arg_int("max_queued_winks", maximum) || maximum < 0 ||
+                maximum > config::pop_up::MAX_QUEUED_WINKS) {
+                s_http.send(400, "application/json", "{\"error\":\"Invalid maximum queued winks\"}"); return;
+            }
             int rh_offset = 0;
             int lh_offset = 0;
             if ((source != "pot" && !arg_int("rh_offset_ms", rh_offset)) || !arg_int("lh_offset_ms", lh_offset) ||
@@ -1483,6 +1494,8 @@ namespace
             if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }
             command = {};
             command.type = PortalCommandType::SET_POP_UP_RUNTIME;
+            command.enabled = arg_bool("wink_queue_enabled");
+            command.values8[0] = static_cast<uint8_t>(maximum);
             command.values32[0] = static_cast<uint32_t>(s_http.arg("sensing_debounce_ms").toInt());
             command.values32[1] = static_cast<uint32_t>(s_http.arg("sensing_delay_us").toInt());
             if (!enqueue_portal_command(command)) { s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}"); return; }

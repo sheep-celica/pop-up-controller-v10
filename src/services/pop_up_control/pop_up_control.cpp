@@ -50,6 +50,14 @@ namespace {
   uint32_t s_light_switch_head_delay_ms = config::pop_up::DELAY_TO_GO_UP_MS;
   uint32_t s_light_switch_off_delay_ms = config::pop_up::DELAY_TO_GO_DOWN_MS;
 
+  WinkQueueSettings s_wink_queue;
+
+  void apply_wink_queue_settings()
+  {
+    RH_POP_UP.configure_wink_queue(s_wink_queue);
+    LH_POP_UP.configure_wink_queue(s_wink_queue);
+  }
+
   void apply_pop_up_runtime_config()
   {
     RH_POP_UP.set_min_state_persist_ms(s_pop_up_min_state_persist_ms);
@@ -119,6 +127,9 @@ namespace {
 
     if (!s_pop_up_runtime_config_loaded)
     {
+      s_wink_queue = WinkQueueSettings::decode(s_pop_up_runtime_config_preferences.getUChar(
+        config::persistence::WINK_QUEUE_KEY, WinkQueueSettings{}.encode()));
+      apply_wink_queue_settings();
       if (s_pop_up_runtime_config_preferences.isKey(kMinStatePersistMsKey))
       {
         s_pop_up_min_state_persist_ms = s_pop_up_runtime_config_preferences.getUInt(
@@ -389,6 +400,26 @@ bool set_sleepy_eye_position_override(bool enabled, uint8_t position)
   return true;
 }
 
+WinkQueueSettings get_wink_queue_settings()
+{
+  ensure_pop_up_runtime_config_loaded();
+  return s_wink_queue;
+}
+
+bool set_wink_queue_settings(bool enabled, uint8_t maximum)
+{
+  if (maximum > config::pop_up::MAX_QUEUED_WINKS) return false;
+  ensure_pop_up_runtime_config_loaded();
+  WinkQueueSettings settings;
+  settings.enabled = enabled;
+  settings.maximum = maximum;
+  if (s_pop_up_runtime_config_preferences.putUChar(
+        config::persistence::WINK_QUEUE_KEY, settings.encode()) != sizeof(uint8_t)) return false;
+  s_wink_queue = settings;
+  apply_wink_queue_settings();
+  return true;
+}
+
 bool reset_pop_up_configuration_to_defaults()
 {
   ensure_sleepy_eye_config_loaded();
@@ -406,6 +437,8 @@ bool reset_pop_up_configuration_to_defaults()
   s_sleepy_eye_mode_state_loaded = true;
   sleepy_position_knob.set_position_override(false, config::pop_up::DEFAULT_SLEEPY_EYE_POSITION_OVERRIDE);
   s_sleepy_eye_position_override_loaded = true;
+  s_wink_queue = {};
+  apply_wink_queue_settings();
   RH_POP_UP.restore_sleepy_eye_mode(false);
   LH_POP_UP.restore_sleepy_eye_mode(false);
   restore_sleepy_eye_mode_indicator();

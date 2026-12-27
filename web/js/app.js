@@ -575,6 +575,9 @@
   }
 
   function popUpConfiguration(data) {
+    var queue = '<section class="panel adjustments-panel popup-alignment-panel advanced-section"><h2>Wink queue</h2>' +
+      checkbox("wink_queue_enabled", "Enable wink queue", data.wink_queue_enabled, "Queue extra winks while a wink is in progress.") +
+      '<fieldset>' + input("max_queued_winks", "Maximum queued winks", data.max_queued_winks, "number", 0, 5, 1, "The amount of winks that can be queued at a time.") + '</fieldset></section>';
     var basics = checkbox("override_enabled", "Use fixed sleepy-eye position", data.sleepy_override_enabled, "Overrides the sleepy eye controls position switch.") + positionSelector(data.sleepy_override_position, !data.sleepy_override_enabled);
     var alignment = '<section class="panel adjustments-panel popup-alignment-panel"><h2>Sleepy-eye alignment</h2><p>Fine-tune each pop-up if the two sides do not sit evenly. Changes apply the next time sleepy-eye mode moves the pop-ups.</p>' +
       sourceSelector(data.rh_software, "RH offset") + alignmentSlider("rh_offset_ms", "RH pop-up", data.rh_sleepy_eye_offset_ms) + alignmentSlider("lh_offset_ms", "LH pop-up", data.lh_sleepy_eye_offset_ms) +
@@ -587,7 +590,7 @@
       input("sensing_delay_us", "Pop-up sensing multiplex delay", data.sensing_delay_us, "number", 0, 5000, 1, "How long the controller waits for the position output to stabilize.", "\u00b5s") +
       '</div></section>' +
       '<dialog id="advanced-warning"><h2>Advanced settings</h2><p>This section is not intended for regular users. Contact <a href="mailto:sheep.celica@gmail.com">sheep.celica@gmail.com</a> before changing these settings.</p><div class="dialog-actions"><button class="button ghost" data-advanced-cancel type="button">Cancel</button><button class="button primary" data-advanced-confirm type="button">Continue</button></div></dialog>';
-    return '<form id="configuration-form" class="config-form popup-config-form" data-action="sleepy"><section class="panel popup-main-panel" aria-label="Pop-up behavior settings">' + basics + '</section>' + alignment + advanced + '<button class="button primary wide" type="submit">Save configuration</button></form>';
+    return '<form id="configuration-form" class="config-form popup-config-form" data-action="sleepy">' + queue + '<section class="panel popup-main-panel" aria-label="Pop-up behavior settings">' + basics + '</section>' + alignment + advanced + '<button class="button primary wide" type="submit">Save configuration</button></form>';
   }
 
   function safetyConfiguration(data) {
@@ -1123,6 +1126,19 @@
     var form = document.getElementById("configuration-form");
     if (!form) return;
     enhanceNumberInputs(form);
+    var queueToggle = form.elements.wink_queue_enabled;
+    var queueLimit = form.elements.max_queued_winks;
+    if (queueToggle) {
+      function syncQueue() {
+        if (!queueToggle.checked && !queueLimit.validity.valid) queueLimit.value = queueLimit.defaultValue;
+        queueLimit.disabled = !queueToggle.checked;
+        queueLimit.parentElement.querySelectorAll("button").forEach(function (button) {
+          button.disabled = queueLimit.disabled;
+        });
+      }
+      queueToggle.addEventListener("change", syncQueue);
+      syncQueue();
+    }
     var override = form.querySelector('input[name="override_enabled"]');
     var positions = form.querySelector('.position-selector');
     if (override && positions) override.addEventListener("change", function () { positions.disabled = !override.checked; });
@@ -1321,6 +1337,8 @@
       form.querySelectorAll("input[type=number]:enabled").forEach(function (field) {
         if (body.has(field.name) && field.value) body.set(field.name, String(field.valueAsNumber));
       });
+      // Disabled inputs are omitted from FormData. Keep the limit for re-enabling.
+      if (queueLimit && queueLimit.disabled) body.set(queueLimit.name, String(queueLimit.valueAsNumber));
       // The controller consumes the total, not the three duration inputs.
       if (timeoutField && timeoutField.value) durationFields.forEach(function (field) { body.delete(field.name); });
       return body;
@@ -1382,6 +1400,7 @@
         var response = await fetch("/api/configuration", { method: "POST", body: body,
           cache: "no-store", signal: AbortSignal.timeout(10000) });
         if (response.status === 202 && (await response.json()).accepted === true) {
+          if (queueLimit) queueLimit.defaultValue = body.get(queueLimit.name);
           baseline = submitted;
           result = "Accepted" + (baseline !== values().toString() ? " · newer edits unsaved" : "");
           if (wifiToggle && !body.has("wifi_enabled")) result += " · off after reboot";

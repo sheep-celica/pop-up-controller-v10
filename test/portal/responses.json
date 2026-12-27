@@ -1,6 +1,8 @@
 {
   "configuration": {
     "sleepy_headlights": false,
+    "wink_queue_enabled": true,
+    "max_queued_winks": 2,
     "sleepy_override_enabled": false,
     "sleepy_override_position": 2,
     "led_software": true,
