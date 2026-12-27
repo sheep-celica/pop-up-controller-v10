@@ -1,5 +1,6 @@
 """Shared production and preview portal bundle. Only listed files ship."""
 from pathlib import Path
+import gzip
 import re
 
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -51,11 +52,14 @@ def generate(target, stamp, root=WEB):
     for symbol, value in bundle(stamp, root).items():
         lines.append(f"const char {symbol}[] =")
         data = value.encode("utf-8")
+        if symbol == "APP_JS":
+            data = gzip.compress(data, compresslevel=9, mtime=0)
         for i in range(0, len(data), 96):
             chunk = "".join(chr(b) if 32 <= b < 127 and b not in (34, 63, 92)
                             else f"\\{b:03o}" for b in data[i:i+96])
             lines.append('"' + chunk + '"')
         lines.append(";")
+    lines.append("const unsigned APP_JS_SIZE = sizeof(APP_JS) - 1;")
     lines.append("}")
     output = ("\n".join(lines) + "\n").encode("ascii")
     if target.exists() and target.read_bytes() == output:

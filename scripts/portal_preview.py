@@ -15,7 +15,7 @@ from portal_assets import Assets, FIXTURES
 PAGES = {
     "components": ("#examples", "feedback dialog"),
     "home": ("#fw-version", "long"),
-    "configuration": ("#factory-reset-open", "factory-reset manufacturing overview incomplete shipped"),
+    "configuration": ("#factory-reset-open", "factory-reset manufacturing overview incomplete shipped initial testing passed"),
     "manufacturing": ("[data-export-controller]", "long"),
     "configuration-pop-up": ("#advanced-toggle", "advanced dependent"),
     "configuration-adjustments": ("#brightness-percent", "dependent"),
@@ -61,7 +61,7 @@ class Preview:
         data = self.data = json.loads((FIXTURES / "responses.json").read_text())
         c = self.config = data["configuration"]
         c["manufacturing_access"] = (page.startswith("calibration-") or page == "shipment-label"
-                                     or state in ("manufacturing", "overview", "incomplete", "shipped", "confirm", "completed", "shipment-pending", "shipment-complete"))
+                                     or state in ("manufacturing", "overview", "initial", "testing", "passed", "incomplete", "shipped", "confirm", "completed", "shipment-pending", "shipment-complete"))
         if state in ("shipment-complete", "shipped") or page == "shipment-label":
             c["shipment_mode"] = True
             data[SHIP].update(status="succeeded", shipment_mode=True)
@@ -82,6 +82,8 @@ class Preview:
             data[REC].update(active=True, id=1, elapsed=12000)
         if state in ("empty", "missing", "pairing"):
             data["remote"].update(paired=False, remote_id=0, connected=state != "missing")
+        if state in ("initial", "testing", "passed"):
+            c.update(battery_calibrated=True, rh_current_scale=1.02, lh_current_scale=0.98)
         if state == "incomplete":
             data["diagnostics"]["remote_module_installed"] = False
             c.update(rh_timing=[], battery_calibrated=False)
@@ -214,6 +216,12 @@ class Preview:
                 name = side + "_timing"
                 self.config[name] = [p for p in self.config[name] if args.get("clear_all") != "true"
                                      and str(round(p["voltage_v"]*10)) not in deleted]
+        elif key == "manufacturing/test":
+            if self.state == "initial":
+                return 200, dict(detected=0, wake=0, active=0, ready=False, rail=False, positions=0, position=255)
+            done = self.state == "passed"
+            return 200, dict(detected=4095 if done else 31, wake=4094 if done else 14,
+                             active=1, ready=True, rail=False, positions=127 if done else 7, position=2)
         elif key == OVERRIDE:
             d[key]["enabled"] = self.config["manufacturing_wifi_override"] = args["enabled"] == "true"
             return 200, d[key]
@@ -271,7 +279,7 @@ class Preview:
                 return 200, html, "text/html"
         key = path.removeprefix("/api/")
         if (path.startswith("/calibration/") or key in (MOTOR, BATTERY, IDENTITY, MOTOR+"/test",
-                MOTOR+"/save", SHIP, OVERRIDE, "/shipment-label")) and not self.config["manufacturing_access"]:
+                MOTOR+"/save", SHIP, OVERRIDE, "manufacturing/test", "/shipment-label")) and not self.config["manufacturing_access"]:
             return 403, {"error": "Manufacturing access required"}, "application/json"
         if path == "/shipment-label" and not self.config["shipment_mode"]:
             return 409, "Shipment finalization has not completed", "text/plain"

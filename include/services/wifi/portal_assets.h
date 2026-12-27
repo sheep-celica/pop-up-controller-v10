@@ -8,6 +8,7 @@ namespace portal_assets
     extern const char LABEL_JS[];
     extern const char APP_CSS[];
     extern const char APP_JS[];
+    extern const unsigned APP_JS_SIZE;
     extern const char CONFIG_CSS[];
     extern const char CONFIG_POPUP_CSS[];
     extern const char CONFIG_TIMING_CSS[];

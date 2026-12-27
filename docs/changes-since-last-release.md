@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- Manufacturing overview now links to a [pre-shipment test](firmware/manufacturing-workflow.md#pre-shipment-test) for controller identity, electrical calibration, switch states, buttons, wake signals and all seven knob positions. The tables sit directly below their headings, with progress and restart controls at the top. Normal actions remain enabled. The portal build compresses app.js with gzip to fit the 4 MB boards.
+
 - Opening LED settings or moving the brightness slider previews illumination for five seconds without moving the lightswitch. Each adjustment restarts the timer. Only Save LED settings persists changes.
 
 - Configuration shows unsaved edits, connection state and queue acceptance beside Save. Firmware upload failures include recovery steps. The [manufacturing overview](firmware/manufacturing-workflow.md#portal-checks-before-shipment) links to existing checks and shipment confirmation. Offline tests cover delayed and denied requests, connection recovery and synthetic shipment exports.

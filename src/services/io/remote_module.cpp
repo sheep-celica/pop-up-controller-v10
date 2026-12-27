@@ -1,5 +1,6 @@
 #include "services/diagnostics/diagnostics.h"
 #include "services/io/remote_module.h"
+#include "services/inputs/shipment_test.h"
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -764,6 +765,7 @@ void update_remote_module()
                 s_paired_remote_id != 0;
             s_last_received_button = physical_button_for_code(button_code);
             s_last_frame_paired = paired;
+            if (paired) observe_paired_button(s_last_received_button);
             if (s_received_frame_sequence < UINT32_MAX) ++s_received_frame_sequence;
             if (paired && s_paired_remote_frame_count < UINT32_MAX) {
                 ++s_paired_remote_frame_count;

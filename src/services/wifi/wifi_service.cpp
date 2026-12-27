@@ -1,6 +1,7 @@
 #include "services/wifi/wifi_service.h"
 
 #include "config.h"
+#include "services/inputs/shipment_test.h"
 #include "services/diagnostics/diagnostics.h"
 #include "services/logging/logging.h"
 #include "services/wifi/wifi_activation_policy.h"
@@ -150,10 +151,11 @@ void update_wifi_service(bool bench_mode,
 #ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
     available = available && !wifi_bench_start_blocked();
 #endif
+    const bool testing = !shipment_finalization && update_shipment_test();
     s_requested_on = s_policy.update(available,
                                      bench_mode,
                                      shipment_finalization,
-                                     s_manufacturing_override,
+                                     s_manufacturing_override || testing,
                                      light_switch_state,
                                      light_switch_state_duration_ms,
                                      diagnostics_hold_wifi());

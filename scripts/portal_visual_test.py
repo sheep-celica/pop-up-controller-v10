@@ -58,9 +58,14 @@ def prepare(page, preview, assertions):
         activate("#discard")
         ready("#discard-dialog[open]")
     if key == "configuration":
-        if state in ("overview", "incomplete", "shipped"):
+        if state in ("overview", "incomplete", "shipped", "initial", "testing", "passed"):
             activate("#production")
             ready('[aria-label="Production"]')
+            if state in ("initial", "testing", "passed"):
+                activate('a[href="/configuration?test"]')
+                ready("#score:not(:empty)")
+                if state == "passed":
+                    ready("#finish")
         elif state == "manufacturing":
             ready("#production")
         elif loc("#production").count():

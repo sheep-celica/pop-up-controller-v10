@@ -256,12 +256,98 @@
     });
   }
 
-  var overview = location.search === "?production";
+  var testing = location.search === "?test";
+  var overview = testing || location.search === "?production";
+
+  async function shipmentTest(config) {
+    var identity = await request("/api/calibration/controller-identity");
+    var names = ["OFF", "HOLD", "HEAD", "RH", "LH", "BH", "Toggle", "Sleepy eye toggle",
+      "Remote 1", "Remote 2", "Remote 3", "Remote 4"];
+    var checks = [identity.locked && identity.board_serial && identity.serial_number &&
+      identity.manufacture_date && identity.board_revision && identity.car_model,
+      config.battery_calibrated].concat([config.rh_current_scale, config.lh_current_scale].map(function (scale) {
+        return Number.isFinite(scale) && scale > 0 && scale !== 1;
+      }));
+    function badge(id) { return '<small class="badge" id="' + id + '">?</small>'; }
+    function section(title, body) {
+      return '<section class="calibration-section"><h2>' + title + '</h2>' + body + '</section>';
+    }
+    function table(title, start, end) {
+      return section(title, '<div class="calibration-table-wrap"><table><thead><tr><th>Input</th><th>Detected</th><th>Wake</th></tr></thead><tbody>' +
+        names.slice(start, end).map(function (name, i) {
+          var n = start + i;
+          return '<tr><th scope="row">' + name + '</th><td>' + badge("d"+n) + '</td><td>' +
+            (n ? badge("w"+n) : "&mdash;") + '</td></tr>';
+        }).join("") + '</tbody></table></div>');
+    }
+    document.getElementById("page-title").textContent = "Pre-shipment test";
+    document.querySelector(".breadcrumb a").href = "/configuration?production";
+    document.getElementById("parent-title").textContent = "Manufacturing";
+    document.querySelector(".breadcrumb [aria-current]").textContent = "Test";
+    content.innerHTML = '<div class="calibration-page">' +
+      '<div class="section-title"><div><h2>Test progress</h2><strong id="score" aria-live="polite"></strong></div>' +
+      '<button class="button" id="restart">Restart test</button></div>' +
+      section("Manufacturing and calibration", '<div class="data-list">' +
+        ["Manufacturing data", "Battery voltage", "RH current scale", "LH current scale"].map(function (label,i) {
+          return '<div class="data-row"><span>' + label + '</span>' + badge("c"+i) + '</div>';
+        }).join("") + '</div>') + table("Light switch",0,3) + table("Physical buttons",3,8) +
+      section("Sleepy eye knob", '<p>Pause at each position until it turns green.</p><div class="title-row">' + Array.from({length:7}, function (_,i) {
+        return badge("k"+i);
+      }).join("") + '</div><p id="knob"></p>') +
+      table("Remote buttons",8,12) +
+      '<a class="button" id="finish" hidden href="/configuration-calibration#shipment-finalization-title">Finalization &rsaquo;</a></div>';
+    document.getElementById("restart").onclick = function () { location.reload(); };
+    function render(s) {
+      var passed = 0;
+      function mark(id, ok, failed, label) {
+        var el = document.getElementById(id);
+        el.className = "badge" + (ok ? " good" : failed ? " bad" : "");
+        el.textContent = label || (ok ? "Pass" : failed ? "Retry" : "?");
+        if (ok) passed++;
+      }
+      checks.forEach(function (ok,i) { mark("c"+i, ok, !ok, ok ? "Pass" : "Check"); });
+      names.forEach(function (_,i) {
+        var bit = 1 << i;
+        mark("d"+i, s.detected & bit);
+        if (i) mark("w"+i, s.wake & bit, s.detected & bit);
+      });
+      for (var i=0; i<7; i++) mark("k"+i, s.positions & (1<<i), false, i+1);
+      document.getElementById("knob").textContent = "Current position " + (s.position < 7 ? s.position+1 : "-") +
+        " - " + s.positions.toString(2).replace(/0/g,"").length + " / 7 detected";
+      var done = passed === 34;
+      var score = document.getElementById("score");
+      score.className = done ? "badge good" : "";
+      score.textContent = done ? "All 34 checks passed" : passed + " / 34 checks passed";
+      document.getElementById("finish").hidden = !done;
+    }
+    var restart = true;
+    async function poll() {
+      if (document.hidden) return;
+      try {
+        var response = await portalFetch("/api/manufacturing/test", {method:"POST",
+          body:new URLSearchParams(restart ? {restart:"1"} : {}), signal:AbortSignal.timeout(4000)});
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        render(await response.json());
+        restart = false;
+      } catch (_) {
+        document.getElementById("score").className = "badge bad";
+        document.getElementById("score").textContent = "Disconnected - results stale";
+        document.getElementById("finish").hidden = true;
+      }
+      setTimeout(poll, 250);
+    }
+    poll();
+  }
+
   async function checkAccess() {
     var entry = document.getElementById("production");
     if (entry) entry.remove();
     try {
       var config = await request("/api/configuration");
+      if (testing) {
+        if (!config.manufacturing_access || config.shipment_mode) return location.replace("/configuration");
+        return await shipmentTest(config);
+      }
       if (config.manufacturing_access !== true) return;
       if (!overview) {
         content.querySelector(".config-nav-list:last-child").insertAdjacentHTML("beforeend",
@@ -295,15 +381,17 @@
         row("configuration-inputs", "Remote", state(diagnostics.remote_module_installed, "Manual check", "Not applicable")) +
         row("manufacturing", "Data export", "Verify file") +
         '</div><h2>Shipment</h2><div class="config-nav-list">' +
+        (config.shipment_mode ? "" : row("configuration?test", "Pre-shipment test", "Start")) +
         row(calibration + "shipment-finalization-title", "Finalization", config.shipment_mode ? "Complete" :
           shipment.status === "failed" ? "Failed" : shipment.status ? "Pending" : "") + '</div></nav>';
-    } catch (_) { /* No production entry without a current role. */ }
+    } catch (error) { if (testing) showError(error); }
   }
 
   if (page === "configuration" || page === "configuration-calibration" || page.startsWith("calibration-")) {
     window.addEventListener("pageshow", function (event) { if (event.persisted) location.reload(); });
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) return;
+      if (testing) return location.reload();
       if (page === "configuration" && !overview) return checkAccess();
       if (page === "configuration-calibration" && !document.getElementById("shipment-finalization-open")) return;
       request("/api/configuration").then(function (data) {
@@ -1590,6 +1678,7 @@
         heading.className = "config-heading";
         heading.insertAdjacentHTML("afterbegin", '<span aria-hidden="true">&#9881;&#xfe0e;</span>');
       }
+      if (testing) return checkAccess();
       content.innerHTML = renderConfiguration();
       bindFactoryReset();
       checkAccess();

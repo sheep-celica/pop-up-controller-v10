@@ -8,6 +8,13 @@
 
 namespace config 
 {
+    namespace shipment_test {
+        constexpr uint32_t LEASE_MS = 5000;
+        constexpr uint32_t SAMPLE_MS = 25;
+        constexpr uint32_t HOLD_MS = 100;
+        constexpr uint32_t KNOB_MS = 200;
+    }
+
     namespace wifi {
 #if defined(POPUP_CONTROLLER_BOARD_REV_E) || defined(POPUP_CONTROLLER_BOARD_REV_E_ESP32_S3)
         constexpr int8_t MAX_TX_POWER_QUARTER_DBM = 16.5 * 4;

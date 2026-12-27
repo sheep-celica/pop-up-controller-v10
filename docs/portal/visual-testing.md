@@ -80,7 +80,7 @@ Timing tables are already visible in this firmware. The timing-expanded fixture 
 
 ## Editing and rebuilding assets
 
-Edit UTF-8 files in [web](../../web). Restart the preview after changes. The [bundle generator](../../scripts/portal_bundle.py) uses the Python standard library. Its SOURCES lists production files in concatenation order. HTML expands only listed INLINE paths such as `{{js/update.js}}` in place. Line endings normalize to LF. Shared badge and form styles live in app.css. No minification or browser tools run during the build.
+Edit UTF-8 files in [web](../../web). Restart the preview after changes. The [bundle generator](../../scripts/portal_bundle.py) uses the Python standard library. Its SOURCES lists production files in concatenation order. HTML expands only listed INLINE paths such as `{{js/update.js}}` in place. Line endings normalize to LF. Shared badge and form styles live in app.css. The firmware generator gzip-compresses app.js and serves it with Content-Encoding gzip and an explicit byte length. Preview serves the same decoded script. No minification or browser tools run during the build.
 
 Install [PlatformIO](../firmware/build-and-flash.md) and run from the checkout root in PowerShell. Use Rev E to exercise Wi-Fi on a 4 MB board. The default Rev C disables Wi-Fi.
 

@@ -10,7 +10,7 @@ After unlocking manufacturing access, open **Configuration** and choose **Manufa
 |---|---|---|---|---|
 | Identity | `/api/calibration/controller-identity`, `locked` | Complete when locked, pending when unlocked. Verify all fields before irreversible locking. | Standard | `/calibration/controller-identity` |
 | Battery voltage | `/api/configuration`, `battery_calibrated` | True indicates recorded calibration, false means pending. Check accuracy independently. | Standard | `/calibration/battery-voltage` |
-| Motor current | Configuration RH and LH scale and offset | Manual check against bench measurements. Even a valid default scale gives no proof of calibration. | Supported drivers | `/calibration/motor-current` |
+| Motor current | Configuration RH and LH scales | The pre-shipment test checks for non-default scales. Verify accuracy against bench measurements. | Supported drivers | `/calibration/motor-current` |
 | Timing | Configuration `rh_timing` and `lh_timing` | Pending if either table is empty. Review samples on both sides manually. Shipment clears them. | Optional bench check | `/configuration-calibration#timing-calibration-title` |
 | Diagnostics | `/api/diagnostics` fault and lockout fields | Review faults and exercise applicable inputs on the bench. No automated pass. | Standard | `/diagnostics` |
 | Remote | `/api/diagnostics`, `remote_module_installed` | False means not applicable. Otherwise manually check pairing and button signals via `/api/remote`. | Optional module | `/configuration-inputs` |
@@ -18,6 +18,18 @@ After unlocking manufacturing access, open **Configuration** and choose **Manufa
 | Finalization | Configuration `shipment_mode` and `/api/shipment-finalization` status | Active shipment mode marks completion. Otherwise check for failure or pending work. Confirm separately in Calibration. Verify the cleaned export and label before shutdown. | Shipment only | `/configuration-calibration#shipment-finalization-title` |
 
 Firmware checks the manufacturing cookie for identity, electrical calibration pages and actions, the temporary Wi-Fi override, shipment status, finalization and label access. Labels also require shipment mode. Timing edits, diagnostics (including the module installation flag), remote pairing, controller information and export have no manufacturing role check. They remain customer-accessible. The overview does not change those permissions.
+
+## Pre-shipment test
+
+From Manufacturing overview, open **Pre-shipment test** before finalization. Use one browser tab per controller. Opening or restarting the test clears the shared input results. The page checks locked identity fields, recorded battery calibration and each motor current scale. A positive scale other than 1.0 passes. Offsets are ignored. This check cannot establish measurement accuracy.
+
+1. Clear the motor travel area. Normal actions remain enabled. Confirm each action as you test.
+2. Start at OFF with both switch inputs inactive. Hold HOLD and HEAD in turn and check both wake indicators. Return to OFF and release the controls. OFF has no wake requirement.
+3. Hold RH, LH, BH, Toggle and Sleepy eye toggle individually for at least 100 ms after debounce. Release fully between tests. A red wake result can be retried.
+4. Pause at each physical knob position for 200 ms. Software position overrides do not affect this check.
+5. Press each paired remote button. The controller reads wake when it decodes each paired frame. On external-expander systems use the four configured inputs.
+
+The 34 checks are advisory. A system without a remote cannot complete the remote rows. The test observes the shared wake signal while awake and does not exercise deep sleep. The manufacturing-only POST endpoint `/api/manufacturing/test` keeps Wi-Fi on and resets the idle timer until five seconds after polling stops. It leaves the manual override unchanged. Test results are held in RAM. Finalization still requires separate confirmation.
 
 ## Configuration feedback
 

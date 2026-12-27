@@ -14,6 +14,7 @@
 #include <cstring>
 
 #include "services/diagnostics/diagnostics.h"
+#include "services/inputs/shipment_test.h"
 #include "services/adjustments/adjustments.h"
 #include "services/inputs/light_switch_service.h"
 #include "services/inputs/remote_input_pins.h"
@@ -317,6 +318,26 @@ namespace
             "=; Max-Age=0; Path=/; SameSite=Strict");
         s_http.sendHeader("Location", "/configuration-calibration", true);
         s_http.send(302);
+    }
+
+    void shipment_test_status()
+    {
+        if (!has_manufacturing_access()) {
+            s_http.send(403, "application/json", "{}");
+            return;
+        }
+        if (is_shipment_finalization_mode()) {
+            s_http.send(409, "application/json", "{}");
+            return;
+        }
+        const auto s = poll_shipment_test(s_http.hasArg("restart"));
+        char body[192];
+        snprintf(body, sizeof(body),
+            "{\"detected\":%u,\"wake\":%u,\"active\":%u,\"positions\":%u,"
+            "\"position\":%u,\"ready\":%s,\"rail\":%s}",
+            unsigned(s.detected), unsigned(s.wake), unsigned(s.active), unsigned(s.positions),
+            unsigned(s.position), bool_json(s.ready), bool_json(s.rail));
+        s_http.send(200, "application/json", body);
     }
 
     void send_manufacturing_wifi_override()
@@ -1809,7 +1830,10 @@ namespace
             s_http.send(200, "text/css; charset=utf-8", css);
         });
         s_http.on("/assets/app.js", HTTP_GET, [] {
-            send_asset("application/javascript; charset=utf-8", portal_assets::APP_JS);
+            set_asset_cache_policy();
+            s_http.sendHeader("Content-Encoding", "gzip");
+            s_http.send_P(200, "application/javascript; charset=utf-8",
+                          portal_assets::APP_JS, portal_assets::APP_JS_SIZE);
         });
         const char* pages[] = {"statistics", "manufacturing", "errors", "configuration", "configuration-pop-up", "configuration-adjustments", "configuration-inputs", "configuration-safety", "configuration-power", "configuration-calibration", "configuration-wifi", "diagnostic-recorder", "diagnostics"};
         for (const char* page : pages)
@@ -1850,6 +1874,7 @@ namespace
         s_http.on("/api/configuration", HTTP_POST, update_configuration);
         s_http.on("/manufacturing/unlock", HTTP_GET, unlock_manufacturing_access);
         s_http.on("/manufacturing/lock", HTTP_GET, lock_manufacturing_access);
+        s_http.on("/api/manufacturing/test", HTTP_POST, shipment_test_status);
         s_http.on("/api/manufacturing/wifi-override", HTTP_GET, send_manufacturing_wifi_override);
         s_http.on("/api/manufacturing/wifi-override", HTTP_POST, update_manufacturing_wifi_override);
         s_http.on("/calibration/battery-voltage", HTTP_GET, send_battery_voltage_calibration_page);

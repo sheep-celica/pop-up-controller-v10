@@ -1,4 +1,5 @@
 import ast
+import gzip
 from pathlib import Path
 import re
 import shutil
@@ -14,8 +15,10 @@ from portal_assets import Assets
 def decode(path):
     source = path.read_text(encoding="ascii")
     arrays = re.findall(r'const char (\w+)\[\] =\n(.*?)\n;', source, re.S)
-    return {name: b"".join(ast.literal_eval("b" + line) for line in body.splitlines()).decode()
-            for name, body in arrays}
+    assets = {name: b"".join(ast.literal_eval("b" + line) for line in body.splitlines())
+              for name, body in arrays}
+    assets["APP_JS"] = gzip.decompress(assets["APP_JS"])
+    return {name: data.decode() for name, data in assets.items()}
 
 
 class BundleTests(unittest.TestCase):

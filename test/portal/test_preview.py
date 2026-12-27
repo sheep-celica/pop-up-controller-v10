@@ -53,7 +53,7 @@ class PreviewTests(unittest.TestCase):
         expected = {
             "/assets/app.css": ["APP_CSS"],
             "/assets/config.css": ["CONFIG_CSS", "CONFIG_POPUP_CSS", "CONFIG_TIMING_CSS", "PORTAL_PAGE_CSS"],
-            "/assets/app.js": ["APP_JS"],
+            "/assets/app.js": ["APP_JS", "APP_JS_SIZE"],
             "/assets/shipment-label.js": ["LABEL_JS"],
         }
         self.assertCountEqual([path for path, _ in routes], expected)

@@ -128,6 +128,29 @@ class WorkflowTests(unittest.TestCase):
                 expect(status).to_contain_text("Accepted")
                 expect(save).to_be_disabled()
 
+    def test_pre_shipment(self):
+        p = self.page
+        endpoint = self.base + "/api/manufacturing/test"
+        self.mock.config.update(rh_current_scale=1.0, rh_current_offset_a=0.25, lh_current_scale=0.99)
+        p.goto(self.base + "/configuration?production")
+        with p.expect_request(endpoint) as first:
+            p.get_by_text("Pre-shipment test").click()
+        self.assertEqual(first.value.post_data, "restart=1")
+        expect(p.locator("#c2")).to_have_text("Check")
+        expect(p.locator("#c3")).to_have_text("Pass")
+        expect(p.locator("#w4")).to_have_text("Retry")
+        expect(p.locator("#d5")).to_have_text("?")
+        expect(p.locator("#finish")).to_be_hidden()
+        self.mock.state = "passed"
+        self.mock.config["rh_current_scale"] = 1.01
+        with p.expect_request(lambda r: r.url == endpoint and r.post_data == "restart=1"):
+            p.locator("#restart").click()
+        expect(p.locator("#score")).to_have_text("All 34 checks passed")
+        expect(p.locator("#finish")).to_be_visible()
+        self.mock.config["manufacturing_access"] = False
+        expect(p).to_have_url(self.base + "/configuration")
+        self.assertEqual(self.mock.calls["manufacturing/wifi-override"], 0)
+
     def test_overview(self):
         p = self.page
         url = self.base + "/configuration?production"
