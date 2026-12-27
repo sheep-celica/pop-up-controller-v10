@@ -6,18 +6,10 @@ The root [README](../README.md) stays short and product-facing. These pages go a
 
 ## Start Here
 
-- [Installation](installation.md)
 - [Application](application.md)
 - [Behavior](behavior.md)
 - [Calibration](calibration.md)
 - [Changes Since Last Release](changes-since-last-release.md)
-- [Troubleshooting](troubleshooting.md)
-
-## Hardware
-
-- [Hardware Overview](hardware/overview.md)
-- [Major Components](hardware/major-components.md)
-- [I/O and Connectors](hardware/io-and-connectors.md)
 
 ## Firmware
 
