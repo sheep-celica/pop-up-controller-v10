@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- Configuration shows unsaved edits, connection state and queue acceptance beside Save. Firmware upload failures include recovery steps. The [manufacturing overview](firmware/manufacturing-workflow.md#portal-checks-before-shipment) links to existing checks and shipment confirmation. Offline tests cover delayed and denied requests, connection recovery and synthetic shipment exports.
+
 - Portal navigation uses local SVG icons. Primary actions have higher contrast, switches have larger hit areas and manufacturing Wi-Fi help appears on its own line. The [design system](portal/design-system.md) includes an offline component gallery and [optional screenshot comparisons](portal/visual-testing.md#comparing-reviewed-images).
 
 - Firmware and offline preview now share [editable portal sources and a deterministic build](portal/visual-testing.md#editing-and-rebuilding-assets). The synthetic label preview uses the mobile viewport.

@@ -2,6 +2,29 @@
 
 The firmware provides two hidden, service-only destructive commands for bench and manufacturing work. They are protected by the shared destructive-command password.
 
+## Portal checks before shipment
+
+After unlocking manufacturing access, open **Configuration** and choose **Manufacturing overview** (`/configuration?production`). The home page has no authoritative role. Configuration waits for `GET /api/configuration` to report `manufacturing_access: true`. The checklist is a snapshot. Reopen it after each procedure. Missing evidence is unavailable. The checklist adds no shipment prerequisites.
+
+| Check | API evidence | How to interpret it | Applicability | Portal destination |
+|---|---|---|---|---|
+| Identity | `/api/calibration/controller-identity`, `locked` | Complete when locked, pending when unlocked. Verify all fields before irreversible locking. | Standard | `/calibration/controller-identity` |
+| Battery voltage | `/api/configuration`, `battery_calibrated` | True indicates recorded calibration, false means pending. Check accuracy independently. | Standard | `/calibration/battery-voltage` |
+| Motor current | Configuration RH and LH scale and offset | Manual check against bench measurements. Even a valid default scale gives no proof of calibration. | Supported drivers | `/calibration/motor-current` |
+| Timing | Configuration `rh_timing` and `lh_timing` | Pending if either table is empty. Review samples on both sides manually. Shipment clears them. | Optional bench check | `/configuration-calibration#timing-calibration-title` |
+| Diagnostics | `/api/diagnostics` fault and lockout fields | Review faults and exercise applicable inputs on the bench. No automated pass. | Standard | `/diagnostics` |
+| Remote | `/api/diagnostics`, `remote_module_installed` | False means not applicable. Otherwise manually check pairing and button signals via `/api/remote`. | Optional module | `/configuration-inputs` |
+| Data export | `/api/export` | Verify the file locally. The browser request cannot establish file retention. | Manual archive | `/manufacturing` |
+| Finalization | Configuration `shipment_mode` and `/api/shipment-finalization` status | Active shipment mode marks completion. Otherwise check for failure or pending work. Confirm separately in Calibration. Verify the cleaned export and label before shutdown. | Shipment only | `/configuration-calibration#shipment-finalization-title` |
+
+Firmware checks the manufacturing cookie for identity, electrical calibration pages and actions, the temporary Wi-Fi override, shipment status, finalization and label access. Labels also require shipment mode. Timing edits, diagnostics (including the module installation flag), remote pairing, controller information and export have no manufacturing role check. They remain customer-accessible. The overview does not change those permissions.
+
+## Configuration feedback
+
+Save compares submitted values with the last acknowledged form. **Accepted** means HTTP 202 from the command queue. The service processes writes later and exposes no per-request persistence result. For Wi-Fi, password and enablement are separate queue entries. After a lost response or partial failure, check the device state before retrying. Wi-Fi disablement takes effect after reboot.
+
+The connection indicator reflects the latest request or browser connection event. Settings stay editable while disconnected. Automatic recovery uses reads only. Browser support and prior interaction determine whether leaving an edited page shows a warning.
+
 ## Finalize a board for shipment
 
 Run:

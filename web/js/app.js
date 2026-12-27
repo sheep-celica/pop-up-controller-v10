@@ -30,14 +30,40 @@
     return node.innerHTML.replace(/"/g, "&quot;");
   }
 
+  function portalFetch(path, options) {
+    return fetch(path, options).then(function (response) {
+      if (response.status === 403 && (overview || page.startsWith("calibration-") ||
+          page === "configuration-calibration")) location.replace("/configuration");
+      return response;
+    });
+  }
+
+  var connection, retry;
+  function lost() {
+    if (!connection || retry) return;
+    connection("Disconnected · readings stale");
+    retry = setTimeout(function () {
+      retry = null;
+      connection("Reconnecting · readings stale");
+      request("/api/status").catch(function () {});
+    }, 5000);
+  }
+
   function request(path) {
     var controller = new AbortController();
     var timer = setTimeout(function () { controller.abort(); }, 5000);
-    return fetch(path, { cache: "no-store", signal: controller.signal }).then(function (response) {
+    return portalFetch(path, { cache: "no-store", signal: controller.signal }).then(function (response) {
       clearTimeout(timer);
       if (!response.ok) throw new Error("HTTP " + response.status);
       return response.json();
-    });
+    }).then(function (data) {
+      if (connection) {
+        clearTimeout(retry);
+        retry = null;
+        connection("Connected");
+      }
+      return data;
+    }).catch(function (error) { lost(); throw error; });
   }
 
   function badge(tone, text) {
@@ -227,6 +253,62 @@
         confirmButton.textContent = "Clear all errors";
         if (notice) { notice.hidden = false; notice.textContent = "Could not clear errors: " + error.message; }
       });
+    });
+  }
+
+  var overview = location.search === "?production";
+  async function checkAccess() {
+    var entry = document.getElementById("production");
+    if (entry) entry.remove();
+    try {
+      var config = await request("/api/configuration");
+      if (config.manufacturing_access !== true) return;
+      if (!overview) {
+        content.querySelector(".config-nav-list:last-child").insertAdjacentHTML("beforeend",
+          '<a id="production" class="config-nav-item title-row" href="/configuration?production">Manufacturing overview &#8250;</a>');
+        return;
+      }
+      var [identity, diagnostics, shipment] = await Promise.all(
+        ["calibration/controller-identity", "diagnostics", "shipment-finalization"].map(function (path) {
+          return request("/api/" + path).catch(function () { return {}; });
+        }));
+      config = await request("/api/configuration");
+      if (config.manufacturing_access !== true) return;
+      function row(path, label, status) {
+        return '<a class="config-nav-item title-row" href="/' + path + '">' + label +
+          '<small>' + (status || "Unavailable") + '</small></a>';
+      }
+      function state(value, yes, no) { return value === true ? yes : value === false ? no : ""; }
+      var calibration = "configuration-calibration#";
+      document.querySelector(".breadcrumb a").href = "/configuration";
+      document.getElementById("parent-title").textContent = "Configuration";
+      document.querySelector(".breadcrumb [aria-current]").textContent = "Manufacturing";
+      document.getElementById("page-title").textContent = "Overview";
+      document.querySelector(".config-heading").insertAdjacentHTML("beforeend", '<small class="badge">Manufacturing</small>');
+      content.innerHTML = '<nav class="config-overview" aria-label="Production"><h2>Production checks</h2><div class="config-nav-list">' +
+        row("calibration/controller-identity", "Identity", state(identity.locked, "Complete · locked", "Pending")) +
+        row("calibration/battery-voltage", "Battery voltage", state(config.battery_calibrated, "Complete", "Pending")) +
+        row("calibration/motor-current", "Motor current", "Manual check") +
+        row(calibration + "timing-calibration-title", "Timing", config.rh_timing && config.lh_timing ?
+          (config.rh_timing.length && config.lh_timing.length ? "Review samples" : "Pending") : "") +
+        row("diagnostics", "Diagnostics", "Manual check") +
+        row("configuration-inputs", "Remote", state(diagnostics.remote_module_installed, "Manual check", "Not applicable")) +
+        row("manufacturing", "Data export", "Verify file") +
+        '</div><h2>Shipment</h2><div class="config-nav-list">' +
+        row(calibration + "shipment-finalization-title", "Finalization", config.shipment_mode ? "Complete" :
+          shipment.status === "failed" ? "Failed" : shipment.status ? "Pending" : "") + '</div></nav>';
+    } catch (_) { /* No production entry without a current role. */ }
+  }
+
+  if (page === "configuration" || page === "configuration-calibration" || page.startsWith("calibration-")) {
+    window.addEventListener("pageshow", function (event) { if (event.persisted) location.reload(); });
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) return;
+      if (page === "configuration" && !overview) return checkAccess();
+      if (page === "configuration-calibration" && !document.getElementById("shipment-finalization-open")) return;
+      request("/api/configuration").then(function (data) {
+        if (data.manufacturing_access !== true) location.replace("/configuration");
+      }).catch(function () { location.replace("/configuration"); });
     });
   }
 
@@ -525,7 +607,7 @@
       '<a class="button primary" id="shipment-label-open" href="/shipment-label" target="_blank" rel="noopener"' + (data.shipment_mode ? '' : ' hidden') + '>Prepare unit label</a></span></div></section>' +
       '<dialog id="shipment-finalization-dialog"><h2>Finalize for shipment?</h2><p>The controller will enter shipment mode until its shutdown</p><div class="dialog-actions"><button class="button ghost" data-shipment-cancel type="button">Cancel</button><button class="button danger" data-shipment-confirm type="button">Finalize for shipment</button></div></dialog>' +
       '<dialog id="shipment-finalization-failed"><h2>Shipment finalization failed</h2><p data-shipment-failure-message>The controller could not complete shipment cleanup.</p><div class="dialog-actions"><button class="button primary" data-shipment-failure-close type="button">OK</button></div></dialog>' +
-      '<dialog id="shipment-finalization-complete"><h2>Shipment finalization complete</h2><p>The cleaned controller-data export has been downloaded. Prepare and verify the unit label before disconnecting power.</p><div class="dialog-actions shipment-complete-actions"><a class="button primary" href="/shipment-label" target="_blank" rel="noopener">Prepare unit label</a><button class="button ghost" data-shipment-close type="button">Close</button></div></dialog>' : '';
+      '<dialog id="shipment-finalization-complete"><h2>Shipment finalization complete</h2><p>Export requested. Verify the downloaded file. Prepare and verify the unit label before disconnecting power.</p><div class="dialog-actions shipment-complete-actions"><a class="button primary" href="/shipment-label" target="_blank" rel="noopener">Prepare unit label</a><button class="button ghost" data-shipment-close type="button">Close</button></div></dialog>' : '';
     return '<div class="calibration-page"><section class="calibration-voltage" aria-label="Battery voltage"><span class="config-icon-tile">' + batteryIcon +
       '</span><span class="calibration-voltage-label">Battery voltage</span><output>' + Number(data.battery_voltage_v || 0).toFixed(2) +
       '<small>V</small></output></section><section class="calibration-section" aria-labelledby="calibration-constants-title">' +
@@ -601,7 +683,7 @@
       var a = byId("battery-cal-a").valueAsNumber, b = byId("battery-cal-b").valueAsNumber, button = byId("battery-cal-save");
       if (!Number.isFinite(a) || a <= 0 || !Number.isFinite(b)) { notice("battery-cal-save-notice", "Enter a positive, finite A and a finite B before saving.", true); return; }
       button.disabled = true; var body = new URLSearchParams(); body.set("action", "calibration"); body.set("battery_a", String(a)); body.set("battery_b", String(b));
-      fetch("/api/configuration", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); active = { a: a, b: b }; notice("battery-cal-save-notice", "Calibration accepted. The controller is applying the new constants."); window.setTimeout(function () { request("/api/calibration/battery-voltage").then(function (data) { updateVoltage(data); notice("battery-cal-save-notice", "Calibration saved."); }); }, 300); })
+      portalFetch("/api/configuration", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); active = { a: a, b: b }; notice("battery-cal-save-notice", "Calibration accepted. The controller is applying the new constants."); window.setTimeout(function () { request("/api/calibration/battery-voltage").then(function (data) { updateVoltage(data); notice("battery-cal-save-notice", "Calibration accepted. Check the reading."); }).catch(function () { notice("battery-cal-save-notice", "Reading unavailable.", true); }); }, 300); })
         .catch(function () { notice("battery-cal-save-notice", "Could not save calibration.", true); }).then(function () { button.disabled = false; });
     });
     renderSamples();
@@ -661,11 +743,11 @@
     }
     function finish(side, data) { window.clearTimeout(pollTimer); running = false; byId("motor-cal-" + side + "-progress").hidden = true; if (data.status === "complete" && Number(data.uncorrected_current_a) > 0) { captures[side] = { raw: Number(data.uncorrected_current_a) }; state(side, "Test complete - enter DMM voltage", "good"); recalculate(side); byId("motor-cal-" + side + "-voltage").focus(); } else { showFailure(side, data); recalculate(side); } }
     function poll(side, revision) { request("/api/calibration/motor-current").then(function (data) { if ((data.status === "complete" || data.status === "failed") && Number(data.revision) > revision && data.motor === side) { finish(side, data); return; } pollTimer = window.setTimeout(function () { poll(side, revision); }, 250); }).catch(function () { running = false; byId("motor-cal-" + side + "-progress").hidden = true; state(side, "Connection lost. Check the controller before retrying.", "warn"); refresh(); }); }
-    function run(side) { if (running) return; var r = resistance(), ms = durationMs(); if (r === null || ms === null) { notice("motor-cal-setup-notice", "Enter a positive resistance and a test duration from 1 to 10000 ms.", true); (r === null ? byId("motor-cal-resistance") : byId("motor-cal-duration")).focus(); return; } notice("motor-cal-setup-notice", ""); notice("motor-cal-save-notice", ""); request("/api/calibration/motor-current").then(function (before) { running = true; invalidate(side); refresh(); state(side, "Test running..."); var progress = byId("motor-cal-" + side + "-progress"), bar = progress.firstElementChild; progress.hidden = false; bar.style.transition = "none"; bar.style.width = "0%"; bar.offsetWidth; bar.style.transition = "width " + ms + "ms linear"; bar.style.width = "100%"; var body = new URLSearchParams(); body.set("motor", side); body.set("duration_ms", String(ms)); return fetch("/api/calibration/motor-current/test", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); poll(side, Number(before.revision)); }); }).catch(function () { running = false; byId("motor-cal-" + side + "-progress").hidden = true; state(side, "Could not start test.", "warn"); refresh(); }); }
+    function run(side) { if (running) return; var r = resistance(), ms = durationMs(); if (r === null || ms === null) { notice("motor-cal-setup-notice", "Enter a positive resistance and a test duration from 1 to 10000 ms.", true); (r === null ? byId("motor-cal-resistance") : byId("motor-cal-duration")).focus(); return; } notice("motor-cal-setup-notice", ""); notice("motor-cal-save-notice", ""); request("/api/calibration/motor-current").then(function (before) { running = true; invalidate(side); refresh(); state(side, "Test running..."); var progress = byId("motor-cal-" + side + "-progress"), bar = progress.firstElementChild; progress.hidden = false; bar.style.transition = "none"; bar.style.width = "0%"; bar.offsetWidth; bar.style.transition = "width " + ms + "ms linear"; bar.style.width = "100%"; var body = new URLSearchParams(); body.set("motor", side); body.set("duration_ms", String(ms)); return portalFetch("/api/calibration/motor-current/test", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); poll(side, Number(before.revision)); }); }).catch(function () { running = false; byId("motor-cal-" + side + "-progress").hidden = true; state(side, "Could not start test.", "warn"); refresh(); }); }
     sides.forEach(function (side) { byId("motor-cal-" + side + "-run").addEventListener("click", function () { run(side); }); byId("motor-cal-" + side + "-voltage").addEventListener("input", function () { notice("motor-cal-save-notice", ""); recalculate(side); }); });
     byId("motor-cal-resistance").addEventListener("input", function () { notice("motor-cal-setup-notice", ""); notice("motor-cal-save-notice", ""); sides.forEach(function (side) { invalidate(side, captures[side] ? "Resistance changed - run test again" : "No test performed"); }); });
     byId("motor-cal-duration").addEventListener("input", function () { notice("motor-cal-setup-notice", ""); });
-    byId("motor-cal-save").addEventListener("click", function () { if (running || !sides.every(function (side) { return calculated[side] !== null; })) return; var button = byId("motor-cal-save"), body = new URLSearchParams(); body.set("rh_scale", String(calculated.rh)); body.set("lh_scale", String(calculated.lh)); button.disabled = true; fetch("/api/calibration/motor-current/save", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); notice("motor-cal-save-notice", "Calibration accepted. The controller is saving both values."); window.setTimeout(function () { request("/api/calibration/motor-current").then(function (data) { if (Math.abs(Number(data.rh_scale) - calculated.rh) < 0.000001 && Math.abs(Number(data.lh_scale) - calculated.lh) < 0.000001) notice("motor-cal-save-notice", "Calibration saved."); else notice("motor-cal-save-notice", "Could not verify the saved calibration.", true); }); }, 300); }).catch(function () { notice("motor-cal-save-notice", "Could not save calibration.", true); }).then(refresh); });
+    byId("motor-cal-save").addEventListener("click", function () { if (running || !sides.every(function (side) { return calculated[side] !== null; })) return; var button = byId("motor-cal-save"), body = new URLSearchParams(); body.set("rh_scale", String(calculated.rh)); body.set("lh_scale", String(calculated.lh)); button.disabled = true; portalFetch("/api/calibration/motor-current/save", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); notice("motor-cal-save-notice", "Calibration accepted. The controller is saving both values."); window.setTimeout(function () { request("/api/calibration/motor-current").then(function (data) { if (Math.abs(Number(data.rh_scale) - calculated.rh) < 0.000001 && Math.abs(Number(data.lh_scale) - calculated.lh) < 0.000001) notice("motor-cal-save-notice", "Calibration values verified."); else notice("motor-cal-save-notice", "Could not verify the saved calibration.", true); }); }, 300); }).catch(function () { notice("motor-cal-save-notice", "Could not save calibration.", true); }).then(refresh); });
     refresh();
   }
 
@@ -710,8 +792,8 @@
     dialog.querySelector("[data-identity-cancel]").addEventListener("click", function () { dialog.close(); });
     dialog.querySelector("[data-identity-confirm]").addEventListener("click", function () {
       var button = this, body = new URLSearchParams(new FormData(form));
-      button.disabled = true; save.disabled = true; dialog.close(); showNotice("Identity accepted. The controller is saving it.");
-      fetch("/api/calibration/controller-identity", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); return waitForLock(0); }).then(function (data) { content.innerHTML = renderControllerIdentity(data); }).catch(function () { showNotice("Could not save and verify the controller identity.", true); button.disabled = false; save.disabled = false; });
+      button.disabled = true; save.disabled = true; dialog.close(); showNotice("Submitting identity...");
+      portalFetch("/api/calibration/controller-identity", { method: "POST", body: body, cache: "no-store" }).then(function (response) { if (!response.ok) throw new Error("HTTP " + response.status); return waitForLock(0); }).then(function (data) { content.innerHTML = renderControllerIdentity(data); }).catch(function () { showNotice("Could not save and verify the controller identity.", true); button.disabled = false; save.disabled = false; });
     });
   }
 
@@ -792,7 +874,7 @@
       body.set("clear_all", String(clearAll));
       body.set("rh_delete", deletions.rh.join(","));
       body.set("lh_delete", deletions.lh.join(","));
-      fetch("/api/calibration/timing/save", { method: "POST", body: body, cache: "no-store" }).then(function (response) {
+      portalFetch("/api/calibration/timing/save", { method: "POST", body: body, cache: "no-store" }).then(function (response) {
         if (!response.ok) throw new Error("HTTP " + response.status);
         showNotice("Timing calibration changes accepted. The controller is saving them.");
         window.setTimeout(function () { window.location.reload(); }, 500);
@@ -815,7 +897,7 @@
       body.set("enabled", requested ? "true" : "false");
       toggle.disabled = true;
       status.hidden = true;
-      fetch("/api/manufacturing/wifi-override", { method: "POST", body: body, cache: "no-store" }).then(function (response) {
+      portalFetch("/api/manufacturing/wifi-override", { method: "POST", body: body, cache: "no-store" }).then(function (response) {
         if (!response.ok) throw new Error("HTTP " + response.status);
         return response.json();
       }).then(function (data) {
@@ -875,7 +957,7 @@
     confirmDialog.querySelector("[data-shipment-confirm]").addEventListener("click", function () {
       confirmDialog.close();
       open.disabled = true;
-      fetch("/api/shipment-finalization", { method: "POST", cache: "no-store" }).then(function (response) {
+      portalFetch("/api/shipment-finalization", { method: "POST", cache: "no-store" }).then(function (response) {
         if (!response.ok) throw new Error("HTTP " + response.status);
         poll();
       }).catch(function (error) {
@@ -1052,7 +1134,9 @@
         rebootDialog.close();
         fetch("/api/reboot", { method: "POST", cache: "no-store" }).then(function (response) {
           if (response.status !== 202) throw new Error("Reboot request failed (HTTP " + response.status + ")");
-          reboot.textContent = "Reboot requested";
+          ending = reboot.textContent = "Restart expected";
+          clearTimeout(retry);
+          refresh();
         }).catch(function (error) { reboot.disabled = false; showError(error); });
       });
       var durationFields = ["sleep_days", "sleep_hours", "sleep_seconds"].map(function (name) { return form.elements[name]; });
@@ -1070,6 +1154,7 @@
       syncDuration();
       var idleCountdown = document.getElementById("idle-countdown");
       var updateIdleCountdown = function () {
+        if (ending) return;
         request("/api/status").then(function (status) {
           idleCountdown.textContent = preciseDuration(status.idle_remaining_s);
         }).catch(function () {
@@ -1111,16 +1196,87 @@
     }
 
     if (page === "configuration-inputs") bindRemotePage();
-    form.addEventListener("submit", function (event) {
-      event.preventDefault();
-      var button = form.querySelector("button[type=submit]");
-      button.disabled = true;
+    var button = form.querySelector("button[type=submit]");
+    button.insertAdjacentHTML("beforebegin", '<div role="status" id="feedback"></div>');
+    var feedback = document.getElementById("feedback");
+    var saving = false, result = "", ending = "", link = "Connected";
+    function values() {
       var body = new URLSearchParams(new FormData(form));
-      body.set("action", form.getAttribute("data-action"));
-      fetch("/api/configuration", { method: "POST", body: body, cache: "no-store" }).then(function (response) {
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        notice.hidden = false; notice.className = "notice success"; notice.textContent = "Configuration accepted.";
-      }).catch(showError).then(function () { button.disabled = false; });
+      form.querySelectorAll("input[type=number]:enabled").forEach(function (field) {
+        if (body.has(field.name) && field.value) body.set(field.name, String(field.valueAsNumber));
+      });
+      // The controller consumes the total, not the three duration inputs.
+      if (timeoutField && timeoutField.value) durationFields.forEach(function (field) { body.delete(field.name); });
+      return body;
+    }
+    var baseline = values().toString();
+    function refresh() {
+      var dirty = baseline !== values().toString();
+      button.disabled = saving || !dirty || !!ending || link !== "Connected";
+      feedback.textContent = ending || link + " · " + (saving ? "Saving..." :
+        (result || (dirty ? "Unsaved changes" : "No changes")));
+    }
+    connection = function (state) {
+      if (ending || state === link) return;
+      link = state;
+      notice.hidden = state === "Connected";
+      if (!notice.hidden) {
+        notice.className = "notice";
+        notice.textContent = state;
+        var progress = document.getElementById("pair-progress");
+        if (progress && progress.open) progress.close();
+      }
+      [reboot, document.getElementById("pair-remote"), document.querySelector("#reboot-dialog [data-dialog-confirm]"), document.querySelector("[data-pair-next]")].forEach(function (control) {
+        if (control) control.inert = !notice.hidden;
+      });
+      refresh();
+    };
+    function reconnect() {
+      if (ending) return;
+      clearTimeout(retry);
+      retry = null;
+      connection("Reconnecting · readings stale");
+      request("/api/status").catch(function () {});
+    }
+    window.addEventListener("offline", lost);
+    window.addEventListener("online", reconnect);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && !ending) reconnect();
+    });
+    window.addEventListener("beforeunload", function (event) {
+      if (!ending && (saving || baseline !== values().toString())) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    });
+    function edited() { result = ""; refresh(); }
+    form.addEventListener("input", edited);
+    form.addEventListener("change", edited);
+    document.addEventListener("close", refresh, true);
+    refresh();
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      refresh();
+      if (button.disabled || document.querySelector("dialog[open]")) return;
+      var body = values(), submitted = body.toString();
+      body.set("action", form.dataset.action);
+      saving = true;
+      refresh();
+      try {
+        var response = await fetch("/api/configuration", { method: "POST", body: body,
+          cache: "no-store", signal: AbortSignal.timeout(10000) });
+        if (response.status === 202 && (await response.json()).accepted === true) {
+          baseline = submitted;
+          result = "Accepted" + (baseline !== values().toString() ? " · newer edits unsaved" : "");
+          if (wifiToggle && !body.has("wifi_enabled")) result += " · off after reboot";
+        } else result = "Not accepted (" + response.status + "). Check settings and retry.";
+      } catch (_) {
+        result = "Result unknown. Check before retrying.";
+        lost();
+      } finally {
+        saving = false;
+        refresh();
+      }
     });
   }
 
@@ -1408,6 +1564,7 @@
       }
       content.innerHTML = renderConfiguration();
       bindFactoryReset();
+      checkAccess();
       return;
     }
     if (page === "calibration-battery-voltage") {
@@ -1423,7 +1580,9 @@
       return;
     }
     if (page.indexOf("configuration-") === 0) {
-      request("/api/configuration").then(function (data) { content.innerHTML = renderConfigurationPage(data); bindConfigurationForm(); }).catch(showError);
+      request("/api/configuration").then(function (data) { content.innerHTML = renderConfigurationPage(data); bindConfigurationForm();
+        if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      }).catch(showError);
       return;
     }
     var paths = { statistics: "/api/statistics", manufacturing: "/api/manufacturing", errors: "/api/errors", diagnostics: "/api/diagnostics", firmware: "/api/status" };

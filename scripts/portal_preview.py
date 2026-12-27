@@ -15,18 +15,18 @@ from portal_assets import Assets, FIXTURES
 PAGES = {
     "components": ("#examples", "feedback dialog"),
     "home": ("#fw-version", "long"),
-    "configuration": ("#factory-reset-open", "factory-reset"),
+    "configuration": ("#factory-reset-open", "factory-reset manufacturing overview incomplete shipped"),
     "manufacturing": ("[data-export-controller]", "long"),
     "configuration-pop-up": ("#advanced-toggle", "advanced dependent"),
     "configuration-adjustments": ("#brightness-percent", "dependent"),
-    "configuration-safety": ("#stall-expand", "advanced invalid disable delayed unavailable recovery"),
-    "configuration-power": ("#sleep-total", "dependent polling"),
-    "configuration-wifi": ("#wifi-reveal", "disable invalid"),
+    "configuration-safety": ("#stall-expand", "advanced invalid disable accepted saving rejected disconnected delayed unavailable recovery"),
+    "configuration-power": ("#sleep-total", "dependent polling scrolled restart"),
+    "configuration-wifi": ("#wifi-reveal", "disable invalid shutdown"),
     "configuration-inputs": ("#remote-state", "empty paired pairing missing"),
-    "configuration-calibration": ("#timing-chart", "customer manufacturing timing-expanded shipment-pending shipment-complete"),
-    "calibration-battery-voltage": ("#battery-cal-capture", "samples"),
-    "calibration-motor-current": ("#motor-cal-rh-run", "running failure"),
-    "calibration-controller-identity": (".battery-cal-page", "locked unlocked"),
+    "configuration-calibration": ("#timing-chart", "customer manufacturing confirm completed timing-expanded shipment-pending shipment-complete"),
+    "calibration-battery-voltage": ("#battery-cal-capture", "samples accepted"),
+    "calibration-motor-current": ("#motor-cal-rh-run", "running failure verified"),
+    "calibration-controller-identity": (".battery-cal-page", "locked unlocked submitting"),
     "diagnostics": ("#remote-installed", "healthy fault"),
     "diagnostic-recorder": ("#rec-action:enabled", "recording"),
     "errors": ("#page-content .panel", "empty long"),
@@ -61,8 +61,8 @@ class Preview:
         data = self.data = json.loads((FIXTURES / "responses.json").read_text())
         c = self.config = data["configuration"]
         c["manufacturing_access"] = (page.startswith("calibration-") or page == "shipment-label"
-                                     or state in ("manufacturing", "shipment-pending", "shipment-complete"))
-        if state == "shipment-complete" or page == "shipment-label":
+                                     or state in ("manufacturing", "overview", "incomplete", "shipped", "confirm", "completed", "shipment-pending", "shipment-complete"))
+        if state in ("shipment-complete", "shipped") or page == "shipment-label":
             c["shipment_mode"] = True
             data[SHIP].update(status="succeeded", shipment_mode=True)
         if state == "long":
@@ -82,7 +82,10 @@ class Preview:
             data[REC].update(active=True, id=1, elapsed=12000)
         if state in ("empty", "missing", "pairing"):
             data["remote"].update(paired=False, remote_id=0, connected=state != "missing")
-        if state == "unlocked":
+        if state == "incomplete":
+            data["diagnostics"]["remote_module_installed"] = False
+            c.update(rh_timing=[], battery_calibrated=False)
+        if state in ("unlocked", "incomplete", "submitting"):
             data[IDENTITY].update(locked=False, board_serial="", serial_number="", manufacture_date="")
         if state == "dependent":
             c.update(led_software=False, sleepy_override_enabled=True, two_stage_remote_sleep_enabled=False)
@@ -110,7 +113,7 @@ class Preview:
             d[key].update(status="failed" if failed else "complete", revision=d[key]["revision"]+1,
                           reason="Synthetic test failure" if failed else "", sample_count=100,
                           active_current_a=2, uncorrected_current_a=2)
-        if key == SHIP and d[key]["status"] == "pending" and self.state != "shipment-pending":
+        if key == SHIP and d[key]["status"] == "running" and self.state != "shipment-pending":
             d[key].update(status="succeeded", shipment_mode=True)
             self.config["shipment_mode"] = True
         if key == "remote" and d[key]["pairing_state"] == "waiting" and self.state != "pairing":
@@ -176,6 +179,10 @@ class Preview:
 
     def write(self, key, args):
         d = self.data
+        if self.state == "rejected" and key == "configuration":
+            return 503, {"error": "Command queue full"}
+        if self.state in ("saving", "submitting") and key in ("configuration", IDENTITY):
+            self.release.wait(15)
         if key == "configuration":
             if args.get("action") not in ("sleepy", "remote", "adjustments", "safety", "power", "calibration", "wifi"):
                 return 400, {"error": "Unknown configuration action"}
@@ -206,7 +213,7 @@ class Preview:
             d[key]["enabled"] = self.config["manufacturing_wifi_override"] = args["enabled"] == "true"
             return 200, d[key]
         elif key == SHIP:
-            d[key].update(status="pending")
+            d[key].update(status="running")
         elif key == "remote/pair":
             d["remote"].update(pairing_attempt=d["remote"]["pairing_attempt"]+1,
                                pairing_state="waiting", remaining_ms=15000)

@@ -57,6 +57,23 @@ def prepare(page, preview, assertions):
     if key == "components" and state == "dialog":
         activate("#discard")
         ready("#discard-dialog[open]")
+    if key == "configuration":
+        if state in ("overview", "incomplete", "shipped"):
+            activate("#production")
+            ready('[aria-label="Production"]')
+        elif state == "manufacturing":
+            ready("#production")
+        elif loc("#production").count():
+            raise ValueError("Customer production link")
+    if key == "configuration-safety" and state in ("accepted", "saving", "rejected", "disconnected"):
+        loc("#pop-up-timeout").fill("3142")
+        if state == "disconnected":
+            page.evaluate("window.dispatchEvent(new Event('offline'))")
+        else:
+            activate("#configuration-form button[type=submit]")
+        ready("#feedback:has-text('" + dict(accepted="Accepted", saving="Saving", rejected="retry",
+                                             disconnected="Disconnected")[state] + "')")
+        page.evaluate("window.scrollTo(0,document.body.scrollHeight)")
     if state == "advanced":
         safety = key == "configuration-safety"
         activate("#stall-expand" if safety else "#advanced-toggle")
@@ -92,12 +109,22 @@ def prepare(page, preview, assertions):
             ready("#pair-progress[open]")
     if key == "configuration-calibration":
         ready("#timing-chart .chart-point")
-        role = state in ("manufacturing", "shipment-pending", "shipment-complete")
+        role = state in ("manufacturing", "confirm", "completed", "shipment-pending", "shipment-complete")
         for selector in ("#manufacturing-wifi-override", "#calibration-procedures-title", "#shipment-finalization-open"):
             expected = role and not (state == "shipment-complete" and selector == "#shipment-finalization-open")
             if loc(selector).count() != int(role) or loc(selector).is_visible() != expected:
                 raise ValueError(f"Wrong manufacturing access for {selector}")
         assertions.append("manufacturing" if role else "customer")
+        if state in ("confirm", "completed"):
+            activate("#shipment-finalization-open")
+            ready("#shipment-finalization-dialog[open]")
+            if state == "completed":
+                with page.expect_download() as download:
+                    activate("[data-shipment-confirm]")
+                if download.value.failure() or "/api/export?" not in download.value.url:
+                    raise ValueError("Missing synthetic shipment export")
+                assertions.append("Synthetic export received")
+                ready("#shipment-finalization-complete[open]")
         if state == "shipment-pending":
             activate("#shipment-finalization-open")
             activate("[data-shipment-confirm]")
@@ -106,6 +133,10 @@ def prepare(page, preview, assertions):
             ready("#shipment-label-open")
         elif state == "timing-expanded":
             ready(".timing-data-row:nth-child(32)")
+    if key == "calibration-battery-voltage" and state == "accepted":
+        loc("#battery-cal-a").fill("1.02")
+        activate("#battery-cal-save")
+        ready("#battery-cal-save-notice:has-text('Check the reading')")
     if state == "samples":
         for i in range(3):
             loc("#battery-cal-reference").fill(str(12.2+i/10))
@@ -115,16 +146,31 @@ def prepare(page, preview, assertions):
         loc("#motor-cal-resistance").fill("1")
         loc("#motor-cal-duration").fill("5000")
         activate("#motor-cal-rh-run")
-        ready("#motor-cal-rh-progress" if state == "running" else '#motor-cal-rh-state:has-text("Synthetic test failure")')
+        if state == "verified":
+            for side in ("rh", "lh"):
+                if side == "lh":
+                    activate("#motor-cal-lh-run")
+                ready(f"#motor-cal-{side}-state:has-text('Test complete')")
+                loc(f"#motor-cal-{side}-voltage").fill("2.1")
+            activate("#motor-cal-save")
+            ready("#motor-cal-save-notice:has-text('values verified')")
+        else:
+            ready("#motor-cal-rh-progress" if state == "running" else '#motor-cal-rh-state:has-text("Synthetic test failure")')
     if key == "calibration-controller-identity":
-        ready("#identity-form" if state == "unlocked" else "text=Provisioned and permanently locked")
+        ready("#identity-form" if state in ("unlocked", "submitting") else "text=Provisioned and permanently locked")
+        if state == "submitting":
+            loc("#identity-product-serial").fill("123")
+            loc("#identity-board-serial").fill("MOCK")
+            activate("#identity-save")
+            activate("[data-identity-confirm]")
+            ready("#identity-notice:has-text('Submitting')")
     if key == "firmware" and state in ("selected", "progress", "failure"):
         loc("#bundle").set_input_files(bundle(preview.data["status"]))
         ready("#details")
         if state != "selected":
             page.once("dialog", lambda dialog: dialog.accept())
             activate("#install")
-            ready("#progress" if state == "progress" else '#message:text-is("Synthetic upload failure")')
+            ready("#progress" if state == "progress" else '#message:has-text("Synthetic upload failure")')
     if key == "errors":
         ready(".error-list" if state == "long" else "text=No errors this boot")
     if key == "diagnostic-recorder":
@@ -140,7 +186,22 @@ def prepare(page, preview, assertions):
         ready("text=New error reported this boot")
     if key == "shipment-label":
         page.wait_for_function("document.querySelector('#preview')?.naturalWidth > 0")
-    if loc("#offline-title, #notice:visible").count():
+    if state == "shutdown":
+        activate('[name="wifi_enabled"]', "Space")
+        activate("#wifi-warning [data-dialog-confirm]")
+        activate("#configuration-form button[type=submit]")
+        ready("#feedback:has-text('off after reboot')")
+    if state == "restart":
+        activate("#reboot-open")
+        activate("#reboot-dialog [data-dialog-confirm]")
+        ready("#feedback:has-text('Restart expected')")
+        page.evaluate("window.scrollTo(0,document.body.scrollHeight)")
+    if state == "scrolled":
+        loc('[name="remote_long_threshold_dbm"]').focus()
+        page.evaluate("window.scrollTo(0,document.body.scrollHeight)")
+    if state == "disconnected":
+        ready("#notice:has-text('Disconnected')")
+    elif loc("#offline-title, #notice:visible").count():
         raise ValueError("Unexpected error fallback")
 
 
@@ -174,7 +235,7 @@ def capture(browser, run, item, preview):
         def response(r):
             if r.status < 400:
                 return
-            if (r.status == 503 and preview.state in ("unavailable", "recovery")
+            if (r.status == 503 and preview.state in ("unavailable", "recovery", "rejected")
                     and r.url == base + "/api/configuration"):
                 return
             if r.status == 400 and preview.state == "failure" and r.url.startswith(base+"/api/update/application?"):
@@ -184,7 +245,14 @@ def capture(browser, run, item, preview):
         context.route("**/*", guard)
         context.route_web_socket("**/*", lambda ws: (errors.append("Blocked websocket"), ws.close()))
         context.on("response", response)
-        context.on("requestfailed", lambda r: errors.append(f"{r.failure} {r.url.split('?')[0]}"))
+        def failed(r):
+            # Chromium hands the navigation to the download checked in prepare().
+            if (preview.state == "completed" and r.failure == "net::ERR_ABORTED"
+                    and r.url.startswith(base + "/api/export?") and r.is_navigation_request()):
+                return
+            errors.append(f"{r.failure} {r.url.split('?')[0]}")
+
+        context.on("requestfailed", failed)
         page = context.new_page()
         page.clock.set_fixed_time(datetime(2026, 1, 1, tzinfo=timezone.utc))
         page.set_default_timeout(5000)
@@ -206,7 +274,9 @@ def capture(browser, run, item, preview):
                 return ctx.canvas.toDataURL();
             }""")
             item["font_sample"] = sha256(sample.encode()).hexdigest()
-            item["full_page"] = not page.locator("dialog[open]").count()
+            scrolled = preview.state in ("scrolled", "restart") or (preview.page == "configuration-safety" and
+                preview.state in ("accepted", "saving", "rejected", "disconnected"))
+            item["full_page"] = not page.locator("dialog[open]").count() and not scrolled
             if item["full_page"]:
                 page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
             audit = page.evaluate((FIXTURES / "audit.js").read_text(encoding="utf-8-sig"))

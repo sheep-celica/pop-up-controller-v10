@@ -33,5 +33,13 @@ $('#bundle').onchange=async e=>{
   }catch(err){firmware=null;notice(err.message,'error')}
   finally{$('#bundle').disabled=false}
 };
-$('#install').onclick=()=>{if(!confirm('Install this firmware and restart the controller?'))return;const x=new XMLHttpRequest(),form=new FormData();form.append('image',new Blob([firmware]),'firmware.bin');x.open('POST',`/api/update/application?board=${encodeURIComponent(firmwareMeta.board)}&size=${firmwareMeta.size}&sha256=${firmwareMeta.sha256}`);x.upload.onprogress=e=>{if(e.lengthComputable){$('#progress').hidden=false;$('#progress').value=e.loaded/e.total*100}};x.onload=async()=>{if(x.status<200||x.status>=300){notice(x.responseText||'Upload failed','error');$('#progress').hidden=true;$('#bundle').disabled=false;$('#install').disabled=false;return}notice('Firmware verified. Restarting controller...','success');try{await fetch('/api/update/reboot',{method:'POST'}).then(check)}catch(_){}setTimeout(()=>location.href='/',7000)};x.onerror=()=>{notice('Connection lost during upload','error');$('#progress').hidden=true;$('#bundle').disabled=false;$('#install').disabled=false};$('#install').disabled=true;$('#bundle').disabled=true;notice('Uploading firmware...');x.send(form)};
+$('#install').onclick=()=>{if(!confirm('Install this firmware and restart the controller?'))return;const message=$('#message');
+  $('#progress').value=0;
+  function failed(reason){
+    notice(reason+'. Reconnect to controller Wi-Fi and check the installed version before retrying.','error');
+    $('#bundle').disabled=false;
+    $('#install').disabled=false;
+    message.scrollIntoView({block:'center'});
+  }
+  const x=new XMLHttpRequest(),form=new FormData();form.append('image',new Blob([firmware]),'firmware.bin');x.open('POST',`/api/update/application?board=${encodeURIComponent(firmwareMeta.board)}&size=${firmwareMeta.size}&sha256=${firmwareMeta.sha256}`);x.upload.onprogress=e=>{if(e.lengthComputable){$('#progress').hidden=false;$('#progress').value=e.loaded/e.total*100}};x.onload=async()=>{if(x.status<200||x.status>=300){failed(x.responseText||'Upload failed');return}notice('Firmware verified. Restarting controller...','success');try{await fetch('/api/update/reboot',{method:'POST'}).then(check)}catch(_){}setTimeout(()=>location.href='/',7000)};x.onerror=x.ontimeout=()=>failed('Connection lost during upload');x.timeout=180000;$('#install').disabled=true;$('#bundle').disabled=true;notice('Uploading firmware...');message.scrollIntoView({block:'center'});x.send(form)};
 (async()=>{try{device=await fetch('/api/status').then(check).then(r=>r.json());device.board_id=device.board_id;device.bench_mode=true;$('#device').textContent=`${device.board_name} · Installed version ${device.firmware}`;$('#bundle').disabled=false}catch(e){notice(e.message,'error');$('#bundle').disabled=true}})();
