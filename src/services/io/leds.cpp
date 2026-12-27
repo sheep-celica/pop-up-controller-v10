@@ -39,6 +39,10 @@ static unsigned long s_ramp_start_ms = 0;
 static unsigned long s_last_pot_sample_ms = 0;
 static bool s_ramping = false;
 static bool s_requested_on = false; // logical ON/OFF target requested by API (default OFF)
+static bool s_preview_active = false;
+static uint32_t s_preview_started_ms = 0;
+static uint8_t s_preview_percent = 0;
+static bool s_preview_use_pot = false;
 static bool s_diagnostic_override = false;
 
 void set_diagnostic_illumination_override(bool enabled)
@@ -75,11 +79,13 @@ static bool are_pop_up_targets_idle()
 static uint32_t read_illumination_pot_target_duty(float* out_volts, float* out_ratio, float* out_adjusted)
 {
 #if POPUP_CONTROLLER_BOARD_USES_LOCAL_TCA6408A
-    const float volts = get_adjustments_configuration().illumination_brightness_percent * 3.3f / 100.0f;
+    const float volts = (s_preview_active ? s_preview_percent :
+        get_adjustments_configuration().illumination_brightness_percent) * 3.3f / 100.0f;
 #else
     const auto settings = get_adjustments_configuration();
-    const float volts = settings.led_software
-        ? settings.illumination_brightness_percent * 3.3f / 100.0f
+    const bool software = s_preview_active ? !s_preview_use_pot : settings.led_software;
+    const float volts = software
+        ? (s_preview_active ? s_preview_percent : settings.illumination_brightness_percent) * 3.3f / 100.0f
         : read_brightness_pot_volts();
 #endif
 
@@ -245,6 +251,7 @@ void setup_leds()
     s_last_pot_sample_ms = s_ramp_start_ms;
     s_ramping = false;
     s_requested_on = false;
+    s_preview_active = false;
 }
 
 static uint8_t ledIdToPin(LedId led)
@@ -334,12 +341,34 @@ void blink_led(LedId led, uint32_t times, float frequency_hz)
     }
 }
 
+void preview_illumination(uint8_t percent, bool use_pot)
+{
+    if (s_diagnostic_override || !are_pop_up_targets_idle()) return;
+
+    const bool was_on = s_preview_active || s_requested_on;
+    s_preview_active = true;
+    s_preview_started_ms = millis();
+    s_preview_percent = percent;
+    s_preview_use_pot = use_pot;
+    const uint32_t duty = read_illumination_pot_target_duty(nullptr, nullptr, nullptr);
+    s_last_pot_sample_ms = s_preview_started_ms;
+    if (!was_on) {
+        start_illumination_ramp(duty, s_preview_started_ms);
+    } else {
+        // Slider changes, including 0%, must bypass the pot deadband.
+        s_ramping = false;
+        s_current_duty = s_target_duty = duty;
+        ledcWrite(config::pins::illumination::LEDC_CHANNEL_ILLUM, duty);
+    }
+}
+
 void turn_on_illumination()
 {
     // If already requested ON, do nothing
     if (s_requested_on) return;
 
     s_requested_on = true;
+    if (s_preview_active) return;
     float volts = 0.0f;
     float ratio = 0.0f;
     float adjusted = 0.0f;
@@ -358,6 +387,7 @@ void turn_off_illumination()
     if (!s_requested_on) return;
     LOG("Turning OFF illumination.");
     s_requested_on = false;
+    if (s_preview_active) return;
 
     // Start ramping down to zero from current duty
     start_illumination_ramp(0, millis());
@@ -379,6 +409,7 @@ void prepare_leds_for_sleep()
     }
 
     s_requested_on = false;
+    s_preview_active = false;
     s_ramping = false;
     s_target_duty = 0;
     s_ramp_start_duty = 0;
@@ -413,6 +444,14 @@ void update_leds()
         }
     }
 
+    if (s_preview_active && (s_diagnostic_override ||
+        now - s_preview_started_ms >= config::adjustments::ILLUMINATION_PREVIEW_MS)) {
+        s_preview_active = false;
+        const uint32_t duty = s_requested_on ? read_illumination_pot_target_duty(nullptr, nullptr, nullptr) : 0;
+        start_illumination_ramp(duty, now);
+        s_last_pot_sample_ms = now;
+    }
+
     if (s_diagnostic_override) {
         const uint32_t max_duty = (1u << config::pins::illumination::PWM_RESOLUTION_BITS) - 1u;
         ledcWrite(config::pins::illumination::LEDC_CHANNEL_ILLUM, max_duty);
@@ -420,7 +459,7 @@ void update_leds()
     }
 
     // Live illumination updates are only allowed when both pop-ups are idle.
-    if (s_requested_on && are_pop_up_targets_idle()) {
+    if ((s_requested_on || s_preview_active) && are_pop_up_targets_idle()) {
         const uint32_t refresh_ms = config::pins::illumination::POT_REFRESH_MS_IDLE;
         if (refresh_ms == 0 || (now - s_last_pot_sample_ms) >= refresh_ms) {
             s_last_pot_sample_ms = now;

@@ -1413,6 +1413,28 @@ namespace
         return true;
     }
 
+    void preview_led()
+    {
+        PortalCommand command{};
+        command.type = PortalCommandType::PREVIEW_ILLUMINATION;
+#if POPUP_CONTROLLER_FEATURE_ADJUSTABLE_SOURCES
+        command.enabled = s_http.arg("source") == "pot";
+#endif
+        int brightness = 0;
+        if (!command.enabled && (!arg_int("brightness_percent", brightness) ||
+            brightness < config::adjustments::MIN_ILLUMINATION_BRIGHTNESS_PERCENT ||
+            brightness > config::adjustments::MAX_ILLUMINATION_BRIGHTNESS_PERCENT)) {
+            s_http.send(400, "application/json", "{\"error\":\"Invalid brightness\"}");
+            return;
+        }
+        command.values8[0] = static_cast<uint8_t>(brightness);
+        if (!enqueue_portal_command(command)) {
+            s_http.send(503, "application/json", "{\"error\":\"Command queue full\"}");
+            return;
+        }
+        s_http.send(202, "application/json", "{\"accepted\":true}");
+    }
+
     void update_configuration()
     {
         const String action = s_http.arg("action");
@@ -1824,6 +1846,7 @@ namespace
         s_http.on("/api/diagnostics", HTTP_GET, send_diagnostics);
         s_http.on("/api/diagnostics/remote-module-installed", HTTP_POST, update_remote_module_installed);
         s_http.on("/api/configuration", HTTP_GET, send_configuration);
+        s_http.on("/api/led/preview", HTTP_POST, preview_led);
         s_http.on("/api/configuration", HTTP_POST, update_configuration);
         s_http.on("/manufacturing/unlock", HTTP_GET, unlock_manufacturing_access);
         s_http.on("/manufacturing/lock", HTTP_GET, lock_manufacturing_access);

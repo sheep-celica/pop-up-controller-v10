@@ -60,7 +60,7 @@ Each page supports `@default`. The ID is the URL without its leading slash excep
 | configuration | factory-reset mode on demand | factory-reset | Reset opener |
 | manufacturing | manufacturing identity, export download | None | Export button |
 | configuration-pop-up | configuration position, offsets, delays, source and pots | configuration | Advanced toggle |
-| configuration-adjustments | configuration brightness, source and pots | configuration | Brightness slider |
+| configuration-adjustments | configuration brightness, source and pots | configuration, led/preview | Brightness slider |
 | configuration-inputs | configuration actions, remote connection, ID and pairing state | configuration, remote/pair | Receiver state |
 | configuration-safety | configuration permissions, timeout, stall current and durations | configuration | Stall disclosure |
 | configuration-power | configuration idle and radio settings, status idle_remaining_s | configuration, reboot | Sleep total and countdown |

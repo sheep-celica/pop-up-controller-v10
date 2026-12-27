@@ -30,6 +30,34 @@ class WorkflowTests(unittest.TestCase):
         self.page.route("**/*", lambda route: route.continue_()
                         if route.request.url.startswith(self.base + "/") else route.abort())
 
+    def test_led_preview(self):
+        p = self.page
+        endpoint = self.base + "/api/led/preview"
+        previews = []
+        p.on("request", lambda r: previews.append(r.post_data) if r.url == endpoint else None)
+        with p.expect_response(endpoint):
+            p.goto(self.base + "/configuration-adjustments")
+        slider = p.locator("#brightness-percent")
+        initial = slider.input_value()
+        self.assertEqual(previews, ["brightness_percent=" + initial])
+        with p.expect_response(lambda r: r.url == endpoint and r.request.post_data == "brightness_percent=0"):
+            slider.evaluate("""s => {
+                for (let i = 100; i >= 0; --i) {
+                    s.value = i;
+                    s.dispatchEvent(new Event('input'));
+                }
+            }""")
+        self.assertLessEqual(len(previews), 3)
+        with p.expect_response(endpoint):
+            p.locator("[name=source]").select_option("pot")
+        self.assertEqual(previews[-1], "source=pot")
+        count = len(previews)
+        for _ in range(2):
+            with p.expect_response(self.base + "/api/pots"):
+                pass
+        self.assertEqual(len(previews), count)
+        self.assertEqual(self.mock.config["illumination_brightness_percent"], int(initial))
+
     def test_forms(self):
         p = self.page
         writes = []

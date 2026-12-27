@@ -160,6 +160,9 @@ void process_portal_commands()
                 saved = start_remote_module_pairing(); break;
             case PortalCommandType::SET_REMOTE_MODULE_INSTALLED:
                 saved = set_remote_module_installed(command.enabled); break;
+            case PortalCommandType::PREVIEW_ILLUMINATION:
+                preview_illumination(command.values8[0], command.enabled);
+                continue; // RAM only, no configuration save.
             case PortalCommandType::SET_ILLUMINATION_REPORTING:
                 saved = set_illumination_fault_reporting_enabled(command.enabled); break;
             case PortalCommandType::SET_STALL_PROTECTION:

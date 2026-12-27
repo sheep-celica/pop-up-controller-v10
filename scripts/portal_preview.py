@@ -179,6 +179,11 @@ class Preview:
 
     def write(self, key, args):
         d = self.data
+        if key == "led/preview":
+            value = args.get("brightness_percent", "")
+            if args.get("source") != "pot" and not re.fullmatch(r"[0-9]{1,2}|100", value):
+                return 400, {"error": "Invalid brightness"}
+            return 202, {"accepted": True}
         if self.state == "rejected" and key == "configuration":
             return 503, {"error": "Command queue full"}
         if self.state in ("saving", "submitting") and key in ("configuration", IDENTITY):

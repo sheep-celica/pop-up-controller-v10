@@ -24,6 +24,7 @@ void set_led_state(LedId led, bool on);
 void blink_led(LedId led, uint32_t times, float frequency_hz);
 
 // Control the PWM illumination LED (on-board, GPIO) — uses pot to set duty
+void preview_illumination(uint8_t percent, bool use_pot);
 void turn_on_illumination();
 void turn_off_illumination();
 void set_diagnostic_illumination_override(bool enabled);

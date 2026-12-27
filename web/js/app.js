@@ -515,6 +515,33 @@
     return '<form id="configuration-form" class="config-form safety-config-form" data-action="safety">' + settings + stall + '<button class="button primary wide" type="submit">Save configuration</button></form>' + dialogs;
   }
 
+  function bindBrightnessPreview(slider, source) {
+    var pending = false, busy = false, nextSend = 0, timer;
+    function send() {
+      if (busy || !pending) return;
+      var delay = nextSend - performance.now();
+      if (delay > 0) {
+        clearTimeout(timer);
+        timer = setTimeout(send, delay);
+        return;
+      }
+      pending = false;
+      busy = true;
+      nextSend = performance.now() + 100;
+      var body = new URLSearchParams();
+      if (slider.disabled) body.set("source", "pot");
+      else body.set("brightness_percent", slider.value);
+      portalFetch("/api/led/preview", { method: "POST", body: body })
+        .catch(function () { /* Preview is optional and independent of Save. */ })
+        .finally(function () { busy = false; send(); });
+    }
+    function preview() { pending = true; send(); }
+    // Pot polling dispatches synthetic input events on the disabled slider.
+    slider.addEventListener("input", function () { if (!slider.disabled) preview(); });
+    if (source) source.addEventListener("change", function () { if (slider.disabled) preview(); });
+    preview();
+  }
+
   function adjustmentsConfiguration(data) {
     var brightness = '<section class="panel adjustments-panel"><h2>Illumination</h2>' + sourceSelector(data.led_software, "LED brightness") + '<div class="adjustment-row"><div class="adjustment-heading"><label for="brightness-percent">LED brightness</label><output id="brightness-output">' + Number(data.illumination_brightness_percent) + '%</output></div>' +
       '<input class="adjustment-slider" id="brightness-percent" name="brightness_percent" type="range" min="0" max="100" step="1" value="' + Number(data.illumination_brightness_percent) + '"><div class="adjustment-scale" aria-hidden="true"><span>Off</span><span>Full</span></div></div></section>';
@@ -1091,6 +1118,7 @@
         source.addEventListener("change", syncSource);
         syncSource();
       }
+      if (brightnessSlider) bindBrightnessPreview(brightnessSlider, source);
       if (resetAlignment) resetAlignment.addEventListener("click", function () {
         if (!form.elements.rh_offset_ms.disabled) form.elements.rh_offset_ms.value = "0";
         form.elements.lh_offset_ms.value = "0";

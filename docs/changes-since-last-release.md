@@ -1,5 +1,7 @@
 # Changes Since Last Release
 
+- Opening LED settings or moving the brightness slider previews illumination for five seconds without moving the lightswitch. Each adjustment restarts the timer. Only Save LED settings persists changes.
+
 - Configuration shows unsaved edits, connection state and queue acceptance beside Save. Firmware upload failures include recovery steps. The [manufacturing overview](firmware/manufacturing-workflow.md#portal-checks-before-shipment) links to existing checks and shipment confirmation. Offline tests cover delayed and denied requests, connection recovery and synthetic shipment exports.
 
 - Portal navigation uses local SVG icons. Primary actions have higher contrast, switches have larger hit areas and manufacturing Wi-Fi help appears on its own line. The [design system](portal/design-system.md) includes an offline component gallery and [optional screenshot comparisons](portal/visual-testing.md#comparing-reviewed-images).

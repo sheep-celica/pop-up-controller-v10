@@ -126,6 +126,7 @@ namespace config
         constexpr const char* LED_SOFTWARE_KEY = "led_software";
         constexpr const char* RH_SOFTWARE_KEY = "rh_software";
         constexpr uint32_t POT_SAMPLE_INTERVAL_MS = 500;
+        constexpr uint32_t ILLUMINATION_PREVIEW_MS = 5000;
         constexpr uint8_t DEFAULT_ILLUMINATION_BRIGHTNESS_PERCENT = 100;
         constexpr uint8_t MIN_ILLUMINATION_BRIGHTNESS_PERCENT = 0;
         constexpr uint8_t MAX_ILLUMINATION_BRIGHTNESS_PERCENT = 100;
