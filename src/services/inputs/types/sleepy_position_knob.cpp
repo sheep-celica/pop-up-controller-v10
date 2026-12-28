@@ -1,6 +1,7 @@
 #include "services/inputs/types/sleepy_position_knob.h"
 #include "services/logging/logging.h"
 #include "config.h"
+#include "services/inputs/types/knob_thresholds.h"
 
 // Global instance 
 SleepyPositionKnob sleepy_position_knob(config::pins::SLEEPY_EYE_KNOB_PIN);
@@ -37,6 +38,26 @@ void SleepyPositionKnob::update()
     position = classify_position(raw_value);
 }
 
+void SleepyPositionKnob::print_diagnostic() const
+{
+    SleepyPositionKnob physical(analog_pin);
+    constexpr unsigned batches = config::shipment_test::KNOB_BATCHES;
+    int minimum = INT_MAX, maximum = 0, total = 0;
+    uint32_t mv = 0;
+    for (unsigned i = 0; i < batches; ++i) {
+        physical.update();
+        const int raw = physical.raw_value;
+        if (raw < minimum) minimum = raw;
+        if (raw > maximum) maximum = raw;
+        total += raw;
+        mv += analogReadMilliVolts(analog_pin);
+    }
+    const int average = total / batches;
+    LOG("SLEEPY_KNOB gpio=%d raw_avg=%d raw_min=%d raw_max=%d mv_avg=%u position=%u",
+        int(analog_pin), average, minimum, maximum, unsigned(mv / batches),
+        unsigned(classify_position(average) + 1));
+}
+
 void SleepyPositionKnob::set_position_override(bool enabled, uint8_t override_position)
 {
     position_override_enabled = enabled;
@@ -60,11 +81,5 @@ uint8_t SleepyPositionKnob::get_position() const
 
 uint8_t SleepyPositionKnob::classify_position(int adc_value) const
 {
-    if (adc_value > 2989) return 0;
-    if (adc_value > 1543) return 1;
-    if (adc_value > 1028) return 2;
-    if (adc_value > 755)  return 3;
-    if (adc_value > 590)  return 4;
-    if (adc_value > 473)  return 5;
-    return 6;
+    return classify_knob(adc_value, config::sleepy_knob::THRESHOLDS);
 }

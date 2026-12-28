@@ -6,11 +6,14 @@ struct ShipmentChecks : ShipmentTest {
     uint32_t changed = 0, rotated = 0;
     uint32_t last_idle = 0;
     bool armed = false, baseline = false;
+    bool pending_wake = false;
+    uint32_t wake_us = 0;
     static constexpr uint16_t lights = 7;
 
     void sample(uint32_t now, uint16_t inputs, bool low, uint8_t knob,
                 uint32_t hold_ms, uint32_t knob_ms)
     {
+        if (!ready || inputs != 1) pending_wake = false;
         rail = low;
         if (inputs != active) {
             // A different button needs its own released interval. Allow the
@@ -48,11 +51,12 @@ struct ShipmentChecks : ShipmentTest {
         }
     }
 
-    void paired(uint8_t button, bool low)
+    void paired(uint8_t button, bool low, uint32_t now_us, uint32_t window_us)
     {
         if (!ready || active != 1 || button < 1 || button > 4) return;
         const uint16_t bit = 1U << (7 + button);
         detected |= bit;
-        if (low) wake |= bit;
+        if (low || (pending_wake && now_us - wake_us <= window_us)) wake |= bit;
+        pending_wake = false;
     }
 };

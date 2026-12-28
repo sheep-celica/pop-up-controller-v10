@@ -27,7 +27,7 @@ From Manufacturing overview, open **Pre-shipment test** before finalization. Use
 2. Start at OFF with both switch inputs inactive. Hold HOLD and HEAD in turn and check both wake indicators. Return to OFF and release the controls. OFF has no wake requirement.
 3. Hold RH, LH, BH, Toggle and Sleepy eye toggle individually for at least 100 ms after debounce. Release fully between tests. A red wake result can be retried.
 4. Pause at each physical knob position for 200 ms. Software position overrides do not affect this check.
-5. Press each paired remote button. The controller reads wake when it decodes each paired frame. On external-expander systems use the four configured inputs.
+5. Press each paired remote button. Wake passes if the line is LOW at decode or fell within the previous 250 ms while the controls were idle. Each stored pulse counts once. Release the controls and press again if needed. On external-expander systems use the four configured inputs.
 
 The 34 checks are advisory. A system without a remote cannot complete the remote rows. The test observes the shared wake signal while awake and does not exercise deep sleep. The manufacturing-only POST endpoint `/api/manufacturing/test` keeps Wi-Fi on and resets the idle timer until five seconds after polling stops. It leaves the manual override unchanged. Test results are held in RAM. Finalization still requires separate confirmation.
 

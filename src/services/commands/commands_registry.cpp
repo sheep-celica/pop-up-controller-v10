@@ -1,3 +1,4 @@
+#include "config.h"
 #include "services/commands/commands_registry.h"
 
 #include "services/commands/command_definitions.h"
@@ -24,6 +25,10 @@ namespace {
         kWriteBatteryVoltageCalibrationCommandDefinition,
         kReadBatteryVoltageCommandDefinition,
         kReadPotValuesCommandDefinition,
+        kReadSleepyEyeKnobCommandDefinition,
+#ifdef POPUP_CONTROLLER_BOARD_USES_EXTERNAL_REMOTE_MODULE
+        kTraceRemoteWakeCommandDefinition,
+#endif
         kReadTemperatureCommandDefinition,
         kReadFaultsCommandDefinition,
         kWriteIdleTimeToPowerOffSecondsCommandDefinition,

@@ -11,4 +11,5 @@ struct ShipmentTest {
 
 ShipmentTest poll_shipment_test(bool restart);
 bool update_shipment_test();
+void start_remote_wake_trace();
 void observe_paired_button(uint8_t button);

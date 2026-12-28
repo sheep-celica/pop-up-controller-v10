@@ -1,5 +1,6 @@
 #pragma once
 
+#include "config.h"
 #include "services/commands/command_definition.h"
 
 #ifdef POPUP_CONTROLLER_WIFI_BENCH_DIAGNOSTICS
@@ -21,6 +22,10 @@ extern const CommandDefinition kWriteBatteryVoltageCalibrationCommandDefinition;
 extern const CommandDefinition kPrintBatteryVoltageCalibrationCommandDefinition;
 extern const CommandDefinition kReadBatteryVoltageCommandDefinition;
 extern const CommandDefinition kReadPotValuesCommandDefinition;
+extern const CommandDefinition kReadSleepyEyeKnobCommandDefinition;
+#ifdef POPUP_CONTROLLER_BOARD_USES_EXTERNAL_REMOTE_MODULE
+extern const CommandDefinition kTraceRemoteWakeCommandDefinition;
+#endif
 extern const CommandDefinition kReadTemperatureCommandDefinition;
 extern const CommandDefinition kReadFaultsCommandDefinition;
 extern const CommandDefinition kPrintEverythingCommandDefinition;

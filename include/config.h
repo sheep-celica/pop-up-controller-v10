@@ -8,7 +8,21 @@
 
 namespace config 
 {
+    namespace sleepy_knob {
+        constexpr int S3_THRESHOLDS[] = {2991, 1560, 1075, 821, 663, 553};
+        constexpr int CLASSIC_THRESHOLDS[] = {2989, 1543, 1028, 755, 590, 473};
+#if defined(CONFIG_IDF_TARGET_ESP32S3) || defined(POPUP_CONTROLLER_BOARD_REV_E_ESP32_S3) || defined(POPUP_CONTROLLER_BOARD_REV_F_ESP32_S3)
+        static constexpr auto& THRESHOLDS = S3_THRESHOLDS;
+#else
+        static constexpr auto& THRESHOLDS = CLASSIC_THRESHOLDS;
+#endif
+    }
+
     namespace shipment_test {
+        constexpr uint32_t REMOTE_WAKE_US = 250000;
+        constexpr uint32_t TRACE_MS = 10000;
+        constexpr unsigned TRACE_FRAMES = 24;
+        constexpr unsigned KNOB_BATCHES = 16;
         constexpr uint32_t LEASE_MS = 5000;
         constexpr uint32_t SAMPLE_MS = 25;
         constexpr uint32_t HOLD_MS = 100;

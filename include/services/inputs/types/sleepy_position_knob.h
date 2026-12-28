@@ -8,6 +8,7 @@ public:
     explicit SleepyPositionKnob(gpio_num_t analog_pin);
 
     void update();
+    void print_diagnostic() const;
     uint8_t get_position() const;
     void set_position_override(bool enabled, uint8_t position);
     bool is_position_override_enabled() const;

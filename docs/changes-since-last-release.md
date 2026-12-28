@@ -4,7 +4,14 @@
 
 Changes since `v3.2.0`.
 
+### Sleepy-eye and remote inputs
+
+- Adjusted the seven-position knob thresholds on ESP32-S3 boards so physical positions 6 and 7 register correctly in movement and the pre-shipment test. Classic ESP32 thresholds are unchanged.
+- The paired remote shipment check now accepts a shared wake pulse up to 250 ms before frame decoding. Local and external-expander button checks are unchanged.
+
 ### Revision F
+
+- Added temporary serial diagnostics. `readSleepyEyeKnob` reports physical ADC readings on all boards. On Revision F ESP32-S3, `traceRemoteWake` records paired frames and shared wake edges for 10 seconds without changing radio routing. Normal button actions remain enabled.
 
 - Revision F now keeps a paired remote press received during startup while the light switch is settling in OFF. Holding the button through wake-up no longer requires a second press after the OFF delay.
 - Revision F in USB bench mode keeps movement inhibited while a motor driver signals a fault below 5 V, without recording a permanent lockout. At 5 V or above, a continuing driver fault must qualify for 200 ms. Position sensing and normal vehicle operation are unchanged.
